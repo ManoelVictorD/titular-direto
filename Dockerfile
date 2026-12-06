@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # titular-direto — imagem multi-stage, usuário não-root.
-FROM node:20-slim AS build
+FROM node:26-slim AS build
 # Ferramentas de build: better-sqlite3/argon2 precisam compilar o módulo
 # nativo quando não há prebuild para a versão do Node (node-gyp).
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
@@ -11,7 +11,7 @@ RUN npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:20-slim AS runtime
+FROM node:26-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # Atualiza os pacotes Debian (correções de segurança) e remove o npm da

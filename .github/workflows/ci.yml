@@ -48,7 +48,7 @@ jobs:
       - name: Build da imagem
         run: docker build -t titular-direto:ci .
       - name: Trivy — varredura da imagem
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: titular-direto:ci
           format: table
@@ -56,7 +56,7 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
       - name: Trivy — SBOM
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: titular-direto:ci
           format: cyclonedx

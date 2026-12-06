@@ -3,7 +3,7 @@ import { ensureAdmin } from '../auth.js';
 import { BotService } from '../bot.js';
 import { loadConfig } from '../config.js';
 import { openDatabase } from '../db.js';
-import { createApp } from '../server.js';
+import { createApp, parseCookies } from '../server.js';
 import { createTicket } from '../tickets.js';
 import { MockWhatsAppProvider } from '../whatsapp/mock.js';
 
@@ -116,6 +116,53 @@ describe('camadas adicionais de segurança', () => {
       payload: { ticket_id: t.id, mensagem: 'Atendido.' },
     });
     expect(res.statusCode).toBe(401);
+    await app.close();
+    db.close();
+  });
+});
+
+describe('parseCookies (prototype pollution)', () => {
+  it('Cookie com __proto__ não polui Object.prototype', async () => {
+    const { db, app } = await testApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/auth/me',
+      headers: { cookie: '__proto__=polluted; td_session=abc' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    // Unidade: a chave perigosa é descartada, a normal é lida.
+    const parsed = parseCookies({ headers: { cookie: 'td_session=abc; __proto__=x; constructor=y' } } as never);
+    expect(parsed.td_session).toBe('abc');
+    expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(false);
+    await app.close();
+    db.close();
+  });
+});
+
+describe('cookie de sessão (B1)', () => {
+  it('login com SESSION_COOKIE_SECURE=true emite cookie Secure', async () => {
+    const { db, app } = await testApp({ SESSION_COOKIE_SECURE: 'true' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { username: 'admin', password: 'senha-forte-de-teste' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['set-cookie'] ?? '')).toContain('Secure');
+    await app.close();
+    db.close();
+  });
+
+  it('por padrão o cookie não tem Secure (HTTP local)', async () => {
+    const { db, app } = await testApp();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { username: 'admin', password: 'senha-forte-de-teste' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['set-cookie'] ?? '')).not.toContain('Secure');
     await app.close();
     db.close();
   });

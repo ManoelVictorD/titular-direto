@@ -11,14 +11,15 @@ const envSchema = z
     HOST: z.string().min(1).default('0.0.0.0'),
     DATABASE_PATH: z.string().min(1).default('./data/titular-direto.db'),
     ADMIN_USERNAME: z.string().min(1).default('admin'),
-    ADMIN_PASSWORD: z.string().optional(),
+    ADMIN_PASSWORD: z.string().min(12, 'ADMIN_PASSWORD deve ter ao menos 12 caracteres').optional(),
     WEBHOOK_URL: z.string().url().optional().or(z.literal('')),
-    WEBHOOK_SECRET: z.string().optional(),
+    WEBHOOK_SECRET: z.string().min(16, 'WEBHOOK_SECRET deve ter ao menos 16 caracteres').optional(),
     WHATSAPP_PROVIDER: z.enum(['baileys', 'mock', 'cloud']).default('baileys'),
     SLA_DAYS: z.coerce.number().int().min(1).max(90).default(15),
     SLA_ALERT_DAYS: z.coerce.number().int().min(1).max(14).default(3),
     RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(8),
+    SESSION_COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   })
   .superRefine((env, ctx) => {
     if (env.WEBHOOK_URL && !env.WEBHOOK_SECRET) {
@@ -28,6 +29,21 @@ const envSchema = z
           'WEBHOOK_SECRET é obrigatório quando WEBHOOK_URL está configurado (o repasse é assinado com HMAC-SHA256).',
         path: ['WEBHOOK_SECRET'],
       });
+    }
+    if (env.WEBHOOK_URL) {
+      // CPF + data de nascimento trafegam no repasse: http:// em claro só
+      // vale para localhost em desenvolvimento. O .url() do Zod já rejeita
+      // URLs inválidas antes de chegar aqui.
+      const u = new URL(env.WEBHOOK_URL);
+      const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+      if (u.protocol === 'http:' && !local) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'WEBHOOK_URL deve usar HTTPS — CPF e data de nascimento trafegariam em claro (http:// só é permitido para localhost em desenvolvimento).',
+          path: ['WEBHOOK_URL'],
+        });
+      }
     }
   });
 

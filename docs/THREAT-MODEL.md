@@ -16,7 +16,7 @@
 | Atacante | Cenário | Controles |
 |---|---|---|
 | Titular malicioso | Finge ser outra pessoa e pede os dados dela | 2 dados de confirmação exigidos; validação final nos sistemas da empresa (webhook); o bot nunca entrega dado nenhum — só repassa o pedido |
-| Atacante na rede | Intercepta o webhook e lê/rouba os dados do pedido | HTTPS obrigatório no webhook (URL por env; o README orienta); HMAC-SHA256 prova a origem; payload nunca vai para log |
+| Atacante na rede | Intercepta o webhook e lê/rouba os dados do pedido | HTTPS obrigatório e **imposto pela config** (`WEBHOOK_URL` com `http://` só é aceito para localhost em dev); HMAC-SHA256 prova a origem; payload nunca vai para log |
 | Atacante no webhook | Forja uma "resposta da empresa" para encerrar o pedido | HMAC verificado em `/v1/webhook-in` com comparação em tempo constante; sem assinatura válida, 401 |
 | Atacante no painel | Adivinha a senha do admin ou rouba a sessão | Argon2id; rate limit progressivo no login (5 tentativas / 15 min por IP -> bloqueio de 15 min; reincidência na última hora -> 60 min) + 429 com `Retry-After`; sessão HttpOnly + SameSite=Lax com expiração de 8 h; CSRF em todo POST que muda estado |
 | Atacante com acesso ao disco | Lê o banco e extrai dados de titulares | Minimização por desenho: CPF e data de nascimento nunca são persistidos; textos de mensagem apagados após 30 dias; auditoria só com metadados; o JID fica no banco (necessário para responder) — o disco do servidor é o perímetro, e o README orienta cifrar o volume |
@@ -90,7 +90,7 @@ Implementadas nesta data; cada item tem teste automatizado ou evidência em
 - **Dependabot**: cobre npm, GitHub Actions e Docker.
 - **CodeQL security-extended**: job `CodeQL (security-extended)` no CI, além
   do Semgrep. **Dependency review**: job no CI (só em PR, falha em HIGH+).
-- **Branch protection**: `main` exige PR + status checks do CI (verificado
+- **Branch protection**: `main` exige status checks do CI (sem exigir PR) (verificado
   via API; pushes via API do mantenedor continuam funcionando).
 
 ## Rotação de segredos
@@ -107,3 +107,69 @@ Nenhum segredo está hardcoded; todos vivem em variáveis de ambiente
 
 Se um segredo vazar: rotacione imediatamente, revogue o antigo no provedor
 e registre o incidente (data, escopo, ação) — nunca apenas "troque e esqueça".
+
+## Cadeia de suprimentos (A17–A19, A25)
+
+- **Actions fixadas por SHA** (A17): todo `uses:` do CI usa SHA de commit, não
+  tag móvel — uma tag pode ser reescrita, o SHA não. O Dependabot
+  (github-actions) propõe a atualização quando sai versão nova.
+- **Scorecard** (A18): workflow `.github/workflows/scorecard.yml` (OSSF,
+  semanal às segundas 06:00 UTC + sob demanda), publica o resultado no code
+  scanning. Não bloqueia nada — é medição.
+- **SARIF + CodeQL estendido** (A19): Semgrep (bloqueante) envia SARIF com
+  `upload-sarif@v4`; CodeQL com `queries: security-extended`.
+- **SBOM** (A25): o CI gera um SBOM CycloneDX (`sbom.cdx.json`) a cada run e
+  o publica como artefato do workflow.
+- **Permissões mínimas do CI** (A23): topo `contents: read`; só o job do
+  Semgrep tem `security-events: write` (e o job que publica o SBOM tem
+  `actions: write`).
+
+## Plano de resposta a incidente (A26)
+
+Se algo der errado (segredo vazado, acesso indevido, dado exposto, serviço
+fora do ar por causa de ataque):
+
+1. **Quem**: o mantenedor (Manoel Victor Duarte — victorduarterabelo@gmail.com)
+   é o responsável pela resposta; não há equipe de plantão.
+2. **Conter**: parar o servidor, rotacionar `ADMIN_PASSWORD` (apagar a linha do admin na tabela `admins`) e `WEBHOOK_SECRET`, e invalidar as sessões (`DELETE FROM sessions`). Se a sessão Baileys vazar, apague a pasta de sessão e pareie de novo.
+3. **Prazo**: contenção em até 24h após a detecção; correção definitiva na
+   próxima release (ou imediatamente, se o risco for crítico).
+4. **Comunicar**: avisar a empresa (canal do webhook) e o titular afetado via WhatsApp; se CPF/data de nascimento tiverem sido expostos, orientar o titular sobre o risco e registrar o incidente.
+5. **Registrar**: anotar data, escopo, causa raiz e ação tomada neste
+   THREAT-MODEL — nunca apenas "trocar e esquecer".
+
+## Monitoramento (A28)
+
+Sem monitoramento externo: o serviço é auto-hospedado em localhost, sem URL
+pública para monitorar. O que existe: endpoint `/health`, logs do servidor e o alerta de saúde do CI.. Alerta externo (UptimeRobot
+ou similar) só faz sentido se o serviço ganhar URL pública — decisão futura
+do mantenedor.
+
+## Backup e restauração (B12)
+
+O banco é um arquivo SQLite local (`./data/titular-direto.db`). Backup
+diário no host (cópia consistente com o banco em uso):
+
+```bash
+sqlite3 ./data/titular-direto.db ".backup 'backup-titular-$(date +%F).db'"
+```
+
+Teste de restore mensal: abrir a cópia com `sqlite3`, rodar
+`PRAGMA integrity_check` e contar os tickets. Sem o backup, a perda do
+arquivo é perda total do histórico — o backup é responsabilidade do
+operador (cron no host).
+
+## Resiliência (A22)
+
+Sem dedup por message-id: o provedor só entrega `(jid, text)` — não há ID
+de mensagem para deduplicar. O risco é baixo: a sessão é destruída após a
+conclusão, então um redelivery não duplica ticket (reinicia o fluxo).
+
+## Exceções registradas (§5)
+
+- **MFA de admin ausente (B1)** — exceção registrada em 2026-12-06, prazo de
+  revisita 2027-03-06. Motivo: implementar TOTP exige enrollment, códigos de
+  recuperação e mudança no fluxo de login; uma implementação apressada pode
+  travar o próprio admin fora do painel (lockout). O controle atual é
+  Argon2 + senha mínima de 12 + bloqueio progressivo de login + sessão
+  HttpOnly com expiração. Decisão sobre TOTP cabe ao mantenedor.

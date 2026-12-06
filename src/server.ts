@@ -2,7 +2,8 @@
  * Servidor HTTP: API do painel de administração + webhook de retorno da
  * empresa + painel web (React, servido de web/dist).
  *
- * Segurança: senha Argon2, sessão HttpOnly com expiração, CSRF em todo
+ * Segurança: senha Argon2 (mín. 12), sessão HttpOnly com expiração
+ * (+ Secure atrás de TLS, via SESSION_COOKIE_SECURE), CSRF em todo
  * POST que muda estado, rate limit no login (bloqueio progressivo) e na API
  * (429 + Retry-After), HMAC no webhook de retorno, security headers em
  * todas as respostas, CORS ausente por decisão (same-origin). Nenhuma rota
@@ -48,18 +49,26 @@ export interface AppDeps {
 
 const SESSION_COOKIE = 'td_session';
 
-function parseCookies(req: FastifyRequest): Record<string, string> {
+/**
+ * Parseia o header Cookie. Chaves perigosas (`__proto__`, `constructor`,
+ * `prototype`) são ignoradas: o header vem do cliente e `out[k] = ...`
+ * com `k === '__proto__'` poluiria o protótipo do objeto (prototype
+ * pollution, CodeQL js/remote-property-injection).
+ */
+export function parseCookies(req: FastifyRequest): Record<string, string> {
   const header = req.headers.cookie ?? '';
   const out: Record<string, string> = {};
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k) out[k] = decodeURIComponent(v.join('='));
+    if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    out[k] = decodeURIComponent(v.join('='));
   }
   return out;
 }
 
-function sessionCookieHeader(token: string, maxAgeSeconds: number): string {
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+function sessionCookieHeader(token: string, maxAgeSeconds: number, secure = false): string {
+  const secureFlag = secure ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly${secureFlag}; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
 }
 
 /** IDs de ticket têm o formato TD-XXXXXXXX (8 hex maiúsculos, ver tickets.ts). */
@@ -181,7 +190,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     );
     const maxAge = config.SESSION_TTL_HOURS * 60 * 60;
     return reply
-      .header('set-cookie', sessionCookieHeader(token, maxAge))
+      .header('set-cookie', sessionCookieHeader(token, maxAge, config.SESSION_COOKIE_SECURE))
       .send({
         csrf_token: session.csrfToken,
         username: session.username,
@@ -192,8 +201,9 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.post('/v1/auth/logout', async (req, reply) => {
     const token = parseCookies(req)[SESSION_COOKIE];
     if (token) deleteSession(db, token);
+    const secureFlag = config.SESSION_COOKIE_SECURE ? '; Secure' : '';
     return reply
-      .header('set-cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`)
+      .header('set-cookie', `${SESSION_COOKIE}=; HttpOnly${secureFlag}; SameSite=Lax; Path=/; Max-Age=0`)
       .send({ ok: true });
   });
 

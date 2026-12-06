@@ -121,7 +121,7 @@ describe('API do painel (auth, CSRF, tickets)', () => {
   it('webhook-in com segredo configurado e HMAC certo → responde ao titular', async () => {
     const { db, app, provider } = await testApp({
       WEBHOOK_URL: 'https://empresa.exemplo/webhook',
-      WEBHOOK_SECRET: 'segredo',
+      WEBHOOK_SECRET: 'segredo-de-teste-16',
     });
     const { signWebhook } = await import('../webhook.js');
     const t = createTicket(db, { tipo: 'acesso', contatoJid: '5511999999999@s.whatsapp.net' });
@@ -136,7 +136,7 @@ describe('API do painel (auth, CSRF, tickets)', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/webhook-in',
-      headers: { 'x-titular-signature': signWebhook('segredo', body) },
+      headers: { 'x-titular-signature': signWebhook('segredo-de-teste-16', body) },
       payload: JSON.parse(body),
     });
     expect(res.statusCode).toBe(200);
@@ -158,5 +158,36 @@ describe('configuração (falha fechada)', () => {
 
   it('provedor inválido é rejeitado', () => {
     expect(() => loadConfig({ WHATSAPP_PROVIDER: 'telegram' })).toThrow();
+  });
+
+  it('webhook http:// (não-localhost) é rejeitado — CPF/DOB em claro', () => {
+    expect(() =>
+      loadConfig({
+        WEBHOOK_URL: 'http://empresa.exemplo/webhook',
+        WEBHOOK_SECRET: 'segredo-de-teste-16',
+      }),
+    ).toThrow(/HTTPS/);
+  });
+
+  it('webhook http://localhost é aceito (desenvolvimento)', () => {
+    expect(() =>
+      loadConfig({
+        WEBHOOK_URL: 'http://localhost:4000/hook',
+        WEBHOOK_SECRET: 'segredo-de-teste-16',
+      }),
+    ).not.toThrow();
+  });
+
+  it('ADMIN_PASSWORD com menos de 12 caracteres é rejeitada', () => {
+    expect(() => loadConfig({ ADMIN_PASSWORD: 'curta123' })).toThrow(/12/);
+  });
+
+  it('WEBHOOK_SECRET com menos de 16 caracteres é rejeitado', () => {
+    expect(() =>
+      loadConfig({
+        WEBHOOK_URL: 'https://empresa.exemplo/webhook',
+        WEBHOOK_SECRET: 'curto',
+      }),
+    ).toThrow(/16/);
   });
 });

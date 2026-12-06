@@ -57,7 +57,9 @@ const SESSION_COOKIE = 'td_session';
  */
 export function parseCookies(req: FastifyRequest): Record<string, string> {
   const header = req.headers.cookie ?? '';
-  const out: Record<string, string> = {};
+  // Objeto sem protótipo: mesmo que uma chave perigosa chegasse aqui, a
+  // atribuição criaria uma propriedade própria, nunca poluiria o protótipo.
+  const out: Record<string, string> = Object.create(null);
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
     if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;

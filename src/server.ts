@@ -3,13 +3,15 @@
  * empresa + painel web (React, servido de web/dist).
  *
  * Segurança: senha Argon2, sessão HttpOnly com expiração, CSRF em todo
- * POST que muda estado, rate limit no login, HMAC no webhook de retorno.
- * Nenhuma rota expõe o número do titular em claro (só máscara/hash).
+ * POST que muda estado, rate limit no login (bloqueio progressivo) e na API
+ * (429 + Retry-After), HMAC no webhook de retorno, security headers em
+ * todas as respostas, CORS ausente por decisão (same-origin). Nenhuma rota
+ * expõe o número do titular em claro (só máscara/hash).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -30,6 +32,8 @@ import { enqueueOutbox, processOutbox } from './outbox.js';
 import { runRetention } from './retention.js';
 import { getTicket, listTickets, setTicketStatus, ticketToPublic } from './tickets.js';
 import { verifyWebhookSignature } from './webhook.js';
+import { RateLimiter } from './rateLimit.js';
+import { registerSecurityHeaders } from './securityHeaders.js';
 import { BaileysProvider } from './whatsapp/baileys.js';
 import { CloudApiProvider } from './whatsapp/cloud.js';
 import { MockWhatsAppProvider } from './whatsapp/mock.js';
@@ -58,6 +62,18 @@ function sessionCookieHeader(token: string, maxAgeSeconds: number): string {
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
 }
 
+/** IDs de ticket têm o formato TD-XXXXXXXX (8 hex maiúsculos, ver tickets.ts). */
+const TICKET_ID_RE = /^TD-[0-9A-F]{8}$/;
+
+/** Valida o :id do ticket; responde 400 e retorna null se fora do formato. */
+function parseTicketId(reply: FastifyReply, id: string): string | null {
+  if (!TICKET_ID_RE.test(id)) {
+    reply.code(400).send({ error: 'Identificador de ticket inválido.' });
+    return null;
+  }
+  return id;
+}
+
 const loginSchema = z.object({
   username: z.string().min(1).max(100),
   password: z.string().min(1).max(200),
@@ -74,8 +90,30 @@ const webhookInSchema = z.object({
 
 export function createApp(deps: AppDeps): FastifyInstance {
   const { db, config, provider } = deps;
-  const app = Fastify({ logger: false });
+  // Limite de payload + timeouts (DoS por payload gigante / conexão lenta).
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, connectionTimeout: 30_000, requestTimeout: 30_000 });
   const loginLimiter = new LoginRateLimiter();
+  // Rate limit geral da API (por IP): 200 req/min em /v1/*; o webhook de
+  // retorno da empresa é mais restrito (60 req/min) por ser público e assinado.
+  const apiLimiter = new RateLimiter(200, 60_000);
+  const webhookLimiter = new RateLimiter(60, 60_000);
+
+  registerSecurityHeaders(app);
+
+  // --- Rate limit geral (antes da autenticação) ------------------------------
+  app.addHook('onRequest', async (request, reply) => {
+    const url = request.url;
+    if (url === '/health') return;
+    const limiter = url.startsWith('/v1/webhook-in') ? webhookLimiter : url.startsWith('/v1/') ? apiLimiter : null;
+    if (!limiter) return;
+    const retryAfter = limiter.check(request.ip);
+    if (retryAfter > 0) {
+      return reply
+        .header('Retry-After', String(retryAfter))
+        .code(429)
+        .send({ error: 'Muitas requisições. Tente novamente em breve.' });
+    }
+  });
 
   // Guarda o corpo bruto para verificar o HMAC do webhook de retorno.
   app.addContentTypeParser(
@@ -113,10 +151,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
   // ---- Autenticação -------------------------------------------------------
   app.post('/v1/auth/login', async (req, reply) => {
     const ip = req.ip ?? 'desconhecido';
-    if (!loginLimiter.allow(ip)) {
-      return reply.code(429).send({
-        error: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
-      });
+    if (loginLimiter.isBlocked(ip)) {
+      return reply
+        .header('Retry-After', String(loginLimiter.retryAfterSeconds(ip)))
+        .code(429)
+        .send({
+          error: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
+        });
     }
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -125,8 +166,10 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const { username, password } = parsed.data;
     const ok = await verifyAdminPassword(db, username, password);
     if (!ok) {
+      loginLimiter.recordFailure(ip);
       return reply.code(401).send({ error: 'Usuário ou senha inválidos.' });
     }
+    loginLimiter.recordSuccess(ip);
     const admin = db
       .prepare('SELECT id FROM admins WHERE username = ?')
       .get(username) as { id: number };
@@ -199,7 +242,9 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.get('/v1/admin/tickets/:id', async (req, reply) => {
     const session = await requireAuth(req);
     if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
-    const { id } = req.params as { id: string };
+    const { id: rawId } = req.params as { id: string };
+    const id = parseTicketId(reply, rawId);
+    if (!id) return;
     const ticket = getTicket(db, id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     const mensagens = db
@@ -222,7 +267,9 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!requireCsrf(req, session)) {
       return reply.code(403).send({ error: 'Token CSRF inválido.' });
     }
-    const { id } = req.params as { id: string };
+    const { id: rawId } = req.params as { id: string };
+    const id = parseTicketId(reply, rawId);
+    if (!id) return;
     const ticket = getTicket(db, id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     if (ticket.status === 'encerrado') {
@@ -250,7 +297,9 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!requireCsrf(req, session)) {
       return reply.code(403).send({ error: 'Token CSRF inválido.' });
     }
-    const { id } = req.params as { id: string };
+    const { id: rawId } = req.params as { id: string };
+    const id = parseTicketId(reply, rawId);
+    if (!id) return;
     const ticket = getTicket(db, id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     setTicketStatus(db, ticket.id, 'encerrado');

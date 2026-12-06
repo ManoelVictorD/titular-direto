@@ -6,7 +6,8 @@
  * - Sessão por token aleatório (128 bits), guardado como SHA-256, com
  *   expiração (padrão: 8 h). Cookie HttpOnly + SameSite=Lax.
  * - CSRF: token por sessão, exigido em todo POST que muda estado.
- * - Rate limit de login em memória: 5 tentativas por IP em 15 min.
+ * - Rate limit de login em memória: 5 tentativas por IP em 15 min, com
+ *   bloqueio progressivo (15 min; 60 min em reincidência na última hora).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
@@ -107,22 +108,62 @@ export function deleteSession(db: Database.Database, token: string): void {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
 }
 
-/** Rate limit simples em memória para o login (5 tentativas / 15 min por chave). */
+/**
+ * Rate limit de login em memória, com bloqueio PROGRESSIVO:
+ * 5 tentativas falhas por IP em 15 min -> bloqueio de 15 min;
+ * se houver outro bloqueio na última hora, o bloqueio seguinte é de 60 min.
+ * O sucesso limpa o contador. CAPTCHA não foi adotado (sem provedor externo
+ * e sem segredo de terceiros neste projeto auto-hospedado — ver THREAT-MODEL).
+ *
+ * Uso: `isBlocked(chave)` antes de validar a senha; `recordFailure(chave)`
+ * só quando a senha está errada; `recordSuccess(chave)` no login certo.
+ * (A versão anterior contava até o login certo como tentativa — corrigido.)
+ */
 export class LoginRateLimiter {
-  private attempts = new Map<string, number[]>();
+  private attempts = new Map<
+    string,
+    { failures: number[]; blockedUntil: number; lastBlockAt: number; blocks: number }
+  >();
+
   constructor(
     private readonly maxAttempts = 5,
     private readonly windowMs = 15 * 60 * 1000,
+    private readonly firstBlockMs = 15 * 60 * 1000,
+    private readonly repeatBlockMs = 60 * 60 * 1000,
   ) {}
 
-  allow(key: string, now = Date.now()): boolean {
-    const list = (this.attempts.get(key) ?? []).filter((t) => now - t < this.windowMs);
-    if (list.length >= this.maxAttempts) {
-      this.attempts.set(key, list);
-      return false;
+  isBlocked(key: string, now = Date.now()): boolean {
+    const entry = this.attempts.get(key);
+    if (!entry) return false;
+    return now < entry.blockedUntil;
+  }
+
+  /** Segundos até o fim do bloqueio (0 se não bloqueado) — para `Retry-After`. */
+  retryAfterSeconds(key: string, now = Date.now()): number {
+    const entry = this.attempts.get(key);
+    if (!entry || now >= entry.blockedUntil) return 0;
+    return Math.max(0, Math.ceil((entry.blockedUntil - now) / 1000));
+  }
+
+  recordFailure(key: string, now = Date.now()): void {
+    let entry = this.attempts.get(key);
+    if (!entry) {
+      entry = { failures: [], blockedUntil: 0, lastBlockAt: 0, blocks: 0 };
+      this.attempts.set(key, entry);
     }
-    list.push(now);
-    this.attempts.set(key, list);
-    return true;
+    if (now < entry.blockedUntil) return; // já bloqueado: não estende por tentativa
+    entry.failures = entry.failures.filter((t) => now - t < this.windowMs);
+    entry.failures.push(now);
+    if (entry.failures.length >= this.maxAttempts) {
+      const repeat = entry.blocks > 0 && now - entry.lastBlockAt < 60 * 60 * 1000;
+      entry.blocks += 1;
+      entry.lastBlockAt = now;
+      entry.blockedUntil = now + (repeat ? this.repeatBlockMs : this.firstBlockMs);
+      entry.failures = [];
+    }
+  }
+
+  recordSuccess(key: string): void {
+    this.attempts.delete(key);
   }
 }

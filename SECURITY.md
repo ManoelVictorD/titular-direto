@@ -24,6 +24,12 @@ pode vazar dado pessoal, permitir pedido falso em nome de outra pessoa ou
 fazer a empresa perder o prazo legal de resposta. Ver
 `docs/THREAT-MODEL.md` para o modelo de ameaça completo.
 
+## Rotação de segredos
+
+Se um segredo vazar, rotacione-o imediatamente (procedimento por segredo em
+`docs/THREAT-MODEL.md`, seção "Rotação de segredos") e revogue o antigo no
+provedor. Nenhum segredo está hardcoded — todos vivem em variáveis de ambiente.
+
 ## Práticas do projeto
 
 - Nenhum segredo em código, log ou histórico (Gitleaks com varredura de

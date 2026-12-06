@@ -1,0 +1,35 @@
+# Dependências
+node_modules/
+.pnp
+.pnp.*
+
+# Build
+dist/
+web/dist/
+coverage/
+*.tsbuildinfo
+
+# Dados locais (nunca versionar: banco, sessão do WhatsApp, segredos)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Ambiente e segredos
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

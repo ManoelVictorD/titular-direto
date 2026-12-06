@@ -1,0 +1,405 @@
+/**
+ * Servidor HTTP: API do painel de administração + webhook de retorno da
+ * empresa + painel web (React, servido de web/dist).
+ *
+ * Segurança: senha Argon2, sessão HttpOnly com expiração, CSRF em todo
+ * POST que muda estado, rate limit no login, HMAC no webhook de retorno.
+ * Nenhuma rota expõe o número do titular em claro (só máscara/hash).
+ */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import { appendAudit, auditToCsv, listAudit } from './audit.js';
+import {
+  createSession,
+  deleteSession,
+  ensureAdmin,
+  LoginRateLimiter,
+  validateSession,
+  verifyAdminPassword,
+  type SessionInfo,
+} from './auth.js';
+import { BotService } from './bot.js';
+import { loadConfig, type AppConfig } from './config.js';
+import { maskContact, openDatabase, type TicketRow } from './db.js';
+import { enqueueOutbox, processOutbox } from './outbox.js';
+import { runRetention } from './retention.js';
+import { getTicket, listTickets, setTicketStatus, ticketToPublic } from './tickets.js';
+import { verifyWebhookSignature } from './webhook.js';
+import { BaileysProvider } from './whatsapp/baileys.js';
+import { CloudApiProvider } from './whatsapp/cloud.js';
+import { MockWhatsAppProvider } from './whatsapp/mock.js';
+import type { WhatsAppProvider } from './whatsapp/provider.js';
+
+export interface AppDeps {
+  db: Database.Database;
+  config: AppConfig;
+  provider: WhatsAppProvider;
+  bot: BotService;
+}
+
+const SESSION_COOKIE = 'td_session';
+
+function parseCookies(req: FastifyRequest): Record<string, string> {
+  const header = req.headers.cookie ?? '';
+  const out: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k) out[k] = decodeURIComponent(v.join('='));
+  }
+  return out;
+}
+
+function sessionCookieHeader(token: string, maxAgeSeconds: number): string {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+const loginSchema = z.object({
+  username: z.string().min(1).max(100),
+  password: z.string().min(1).max(200),
+});
+
+const respondSchema = z.object({
+  message: z.string().trim().min(1).max(2000),
+});
+
+const webhookInSchema = z.object({
+  ticket_id: z.string().min(1).max(64),
+  mensagem: z.string().trim().min(1).max(2000),
+});
+
+export function createApp(deps: AppDeps): FastifyInstance {
+  const { db, config, provider } = deps;
+  const app = Fastify({ logger: false });
+  const loginLimiter = new LoginRateLimiter();
+
+  // Guarda o corpo bruto para verificar o HMAC do webhook de retorno.
+  app.addContentTypeParser(
+    'application/json',
+    { parseAs: 'string' },
+    (req, body, done) => {
+      (req as unknown as { rawBody: string }).rawBody = body as string;
+      try {
+        done(null, JSON.parse(body as string));
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    },
+  );
+
+  const requireAuth = async (
+    req: FastifyRequest,
+  ): Promise<SessionInfo | null> => {
+    const token = parseCookies(req)[SESSION_COOKIE];
+    return validateSession(db, token);
+  };
+
+  const requireCsrf = (req: FastifyRequest, session: SessionInfo): boolean => {
+    const header = req.headers['x-csrf-token'];
+    return typeof header === 'string' && header === session.csrfToken;
+  };
+
+  app.get('/health', async () => ({
+    ok: true,
+    service: 'titular-direto',
+    provider: provider.name,
+    webhook_configurado: Boolean(config.WEBHOOK_URL),
+  }));
+
+  // ---- Autenticação -------------------------------------------------------
+  app.post('/v1/auth/login', async (req, reply) => {
+    const ip = req.ip ?? 'desconhecido';
+    if (!loginLimiter.allow(ip)) {
+      return reply.code(429).send({
+        error: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
+      });
+    }
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Usuário e senha são obrigatórios.' });
+    }
+    const { username, password } = parsed.data;
+    const ok = await verifyAdminPassword(db, username, password);
+    if (!ok) {
+      return reply.code(401).send({ error: 'Usuário ou senha inválidos.' });
+    }
+    const admin = db
+      .prepare('SELECT id FROM admins WHERE username = ?')
+      .get(username) as { id: number };
+    const { token, session } = createSession(
+      db,
+      admin.id,
+      username,
+      config.SESSION_TTL_HOURS,
+    );
+    const maxAge = config.SESSION_TTL_HOURS * 60 * 60;
+    return reply
+      .header('set-cookie', sessionCookieHeader(token, maxAge))
+      .send({
+        csrf_token: session.csrfToken,
+        username: session.username,
+        expires_at: session.expiresAt,
+      });
+  });
+
+  app.post('/v1/auth/logout', async (req, reply) => {
+    const token = parseCookies(req)[SESSION_COOKIE];
+    if (token) deleteSession(db, token);
+    return reply
+      .header('set-cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`)
+      .send({ ok: true });
+  });
+
+  app.get('/v1/auth/me', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    return { username: session.username, expires_at: session.expiresAt };
+  });
+
+  // ---- Painel (admin) -----------------------------------------------------
+  app.get('/v1/admin/status', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    const counts = db
+      .prepare('SELECT status, COUNT(*) AS n FROM tickets GROUP BY status')
+      .all() as Array<{ status: string; n: number }>;
+    const failed = db
+      .prepare(`SELECT COUNT(*) AS n FROM outbox WHERE status = 'failed'`)
+      .get() as { n: number };
+    return {
+      webhook_configurado: Boolean(config.WEBHOOK_URL),
+      webhook_url_host: config.WEBHOOK_URL
+        ? new URL(config.WEBHOOK_URL).host
+        : null,
+      provider: provider.name,
+      sla_days: config.SLA_DAYS,
+      sla_alert_days: config.SLA_ALERT_DAYS,
+      retention_days: config.RETENTION_DAYS,
+      tickets_por_status: Object.fromEntries(counts.map((c) => [c.status, c.n])),
+      outbox_failed: failed.n,
+    };
+  });
+
+  app.get('/v1/admin/tickets', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    const status = (req.query as { status?: string }).status;
+    const allowed = ['aberto', 'aguardando_empresa', 'respondido', 'encerrado'];
+    if (status && !allowed.includes(status)) {
+      return reply.code(400).send({ error: 'Status inválido.' });
+    }
+    const rows = listTickets(db, status);
+    return rows.map((t) => ticketToPublic(t, new Date(), config.SLA_ALERT_DAYS));
+  });
+
+  app.get('/v1/admin/tickets/:id', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    const { id } = req.params as { id: string };
+    const ticket = getTicket(db, id);
+    if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
+    const mensagens = db
+      .prepare(
+        'SELECT id, direcao, texto, created_at FROM mensagens WHERE ticket_id = ? ORDER BY created_at ASC, id ASC',
+      )
+      .all(id);
+    const auditoria = listAudit(db, id);
+    return {
+      ...ticketToPublic(ticket, new Date(), config.SLA_ALERT_DAYS),
+      contato_mascarado: maskContact(ticket.contato_jid),
+      mensagens,
+      auditoria,
+    };
+  });
+
+  app.post('/v1/admin/tickets/:id/respond', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    if (!requireCsrf(req, session)) {
+      return reply.code(403).send({ error: 'Token CSRF inválido.' });
+    }
+    const { id } = req.params as { id: string };
+    const ticket = getTicket(db, id);
+    if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
+    if (ticket.status === 'encerrado') {
+      return reply.code(409).send({ error: 'Ticket encerrado — não é possível responder.' });
+    }
+    const parsed = respondSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Mensagem inválida (1 a 2000 caracteres).' });
+    }
+    const text =
+      `Resposta ao seu pedido (protocolo ${ticket.id}):\n\n${parsed.data.message}`;
+    enqueueOutbox(db, ticket.contato_jid, text, ticket.id);
+    db.prepare(
+      `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'out', ?, ?)`,
+    ).run(ticket.id, text, new Date().toISOString());
+    setTicketStatus(db, ticket.id, 'respondido');
+    appendAudit(db, ticket.id, 'respondido', { actor: 'admin', channel: 'whatsapp' });
+    await processOutbox(db, provider);
+    return { ok: true, ticket: ticketToPublic(getTicket(db, id) as TicketRow, new Date(), config.SLA_ALERT_DAYS) };
+  });
+
+  app.post('/v1/admin/tickets/:id/close', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    if (!requireCsrf(req, session)) {
+      return reply.code(403).send({ error: 'Token CSRF inválido.' });
+    }
+    const { id } = req.params as { id: string };
+    const ticket = getTicket(db, id);
+    if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
+    setTicketStatus(db, ticket.id, 'encerrado');
+    appendAudit(db, ticket.id, 'encerrado', { actor: 'admin' });
+    return { ok: true };
+  });
+
+  app.get('/v1/admin/auditoria.csv', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    const csv = auditToCsv(listAudit(db));
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', 'attachment; filename="auditoria.csv"')
+      .send(csv);
+  });
+
+  app.post('/v1/admin/jobs/retention', async (req, reply) => {
+    const session = await requireAuth(req);
+    if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
+    if (!requireCsrf(req, session)) {
+      return reply.code(403).send({ error: 'Token CSRF inválido.' });
+    }
+    return runRetention(db, config.RETENTION_DAYS);
+  });
+
+  // ---- Webhook de retorno da empresa --------------------------------------
+  // A empresa responde ao pedido por aqui (POST assinado com o mesmo segredo
+  // do repasse). O sistema repassa a mensagem ao titular e marca respondido.
+  app.post('/v1/webhook-in', async (req, reply) => {
+    if (!config.WEBHOOK_SECRET) {
+      return reply.code(503).send({ error: 'Webhook não configurado neste servidor.' });
+    }
+    const rawBody = (req as unknown as { rawBody?: string }).rawBody ?? '';
+    const signature = req.headers['x-titular-signature'];
+    if (
+      !verifyWebhookSignature(
+        config.WEBHOOK_SECRET,
+        rawBody,
+        typeof signature === 'string' ? signature : undefined,
+      )
+    ) {
+      return reply.code(401).send({ error: 'Assinatura inválida.' });
+    }
+    const parsed = webhookInSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Payload inválido.' });
+    }
+    const ticket = getTicket(db, parsed.data.ticket_id);
+    if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
+    const text =
+      `Resposta ao seu pedido (protocolo ${ticket.id}):\n\n${parsed.data.mensagem}`;
+    enqueueOutbox(db, ticket.contato_jid, text, ticket.id);
+    db.prepare(
+      `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'out', ?, ?)`,
+    ).run(ticket.id, text, new Date().toISOString());
+    setTicketStatus(db, ticket.id, 'respondido');
+    appendAudit(db, ticket.id, 'respondido', {
+      actor: 'webhook_empresa',
+      channel: 'whatsapp',
+    });
+    await processOutbox(db, provider);
+    return { ok: true };
+  });
+
+  // ---- Painel web ---------------------------------------------------------
+  const webDist = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../web/dist',
+  );
+  try {
+    readFileSync(path.join(webDist, 'index.html'));
+    app.register(fastifyStatic, { root: webDist, prefix: '/' });
+    app.get('/', async (_req, reply) => reply.sendFile('index.html'));
+  } catch {
+    app.get('/', async () => ({
+      service: 'titular-direto',
+      painel: 'indisponível — rode `npm run build` para gerar o painel web.',
+    }));
+  }
+
+  return app;
+}
+
+export function buildProvider(config: AppConfig): WhatsAppProvider {
+  switch (config.WHATSAPP_PROVIDER) {
+    case 'mock':
+      return new MockWhatsAppProvider();
+    case 'cloud':
+      return new CloudApiProvider();
+    case 'baileys':
+    default:
+      return new BaileysProvider();
+  }
+}
+
+export async function startServer(): Promise<void> {
+  const config = loadConfig();
+  const db = openDatabase(config.DATABASE_PATH);
+  await ensureAdmin(db, config.ADMIN_USERNAME, config.ADMIN_PASSWORD);
+  const provider = buildProvider(config);
+  const bot = new BotService({
+    db,
+    provider,
+    config: {
+      webhookUrl: config.WEBHOOK_URL,
+      webhookSecret: config.WEBHOOK_SECRET,
+      slaDays: config.SLA_DAYS,
+    },
+  });
+  const app = createApp({ db, config, provider, bot });
+
+  await app.listen({ host: config.HOST, port: config.PORT });
+  console.log(`[titular-direto] painel em http://${config.HOST}:${config.PORT}`);
+  console.log(
+    `[titular-direto] provedor WhatsApp: ${provider.name} | webhook da empresa: ${config.WEBHOOK_URL ? 'configurado' : 'NÃO configurado (tickets ficam aguardando_empresa)'}`,
+  );
+  await bot.start();
+
+  // Processa a fila de envio a cada 10 s (caso algum envio tenha ficado pendente).
+  const outboxTimer = setInterval(() => {
+    void processOutbox(db, provider).catch((err) => {
+      console.error('[outbox] erro ao processar fila:', err instanceof Error ? err.message : err);
+    });
+  }, 10_000);
+  // Job de retenção 1x por dia.
+  const retentionTimer = setInterval(
+    () => {
+      const r = runRetention(db, config.RETENTION_DAYS);
+      console.log('[retencao] textos apagados:', r.mensagensApagadas);
+    },
+    24 * 60 * 60 * 1000,
+  );
+
+  const shutdown = async (): Promise<void> => {
+    clearInterval(outboxTimer);
+    clearInterval(retentionTimer);
+    await bot.stop();
+    await app.close();
+    db.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer().catch((err) => {
+    console.error('[titular-direto] falha ao subir:', err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
+}

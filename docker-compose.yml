@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    container_name: titular-direto
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /app/data/titular-direto.db
+    ports:
+      - "3000:3000"
+    volumes:
+      # Banco SQLite + sessão do WhatsApp (Baileys) vivem aqui. Nunca commite.
+      - ./data:/app/data

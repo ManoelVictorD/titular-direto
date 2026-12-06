@@ -42,6 +42,13 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
   encerrado: 'Encerrado',
 };
 
+const STATUS_DOT: Record<TicketStatus, string> = {
+  aberto: 'bg-civic',
+  aguardando_empresa: 'bg-attention-line',
+  respondido: 'bg-civic-deep',
+  encerrado: 'bg-resolved',
+};
+
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', {
     day: '2-digit',
@@ -63,28 +70,36 @@ function fmtDateTime(iso: string): string {
 function SlaBadge({ t }: { t: Ticket }) {
   if (t.status === 'respondido' || t.status === 'encerrado') {
     return (
-      <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-slate-300">
-        SLA cumprido
+      <span className="td-badge td-badge-resolved">
+        <span aria-hidden="true">✓</span> SLA cumprido
       </span>
     );
   }
   if (t.sla_status === 'vencido') {
     return (
-      <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300">
-        SLA vencido ({Math.abs(t.sla_dias_restantes)}d)
+      <span className="td-badge td-badge-danger">
+        <span aria-hidden="true">!</span> SLA vencido ({Math.abs(t.sla_dias_restantes)}d)
       </span>
     );
   }
   if (t.sla_status === 'atencao') {
     return (
-      <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-semibold text-amber-300">
-        ⚠ faltam {t.sla_dias_restantes}d
+      <span className="td-badge td-badge-attention">
+        <span aria-hidden="true">!</span> faltam {t.sla_dias_restantes}d
       </span>
     );
   }
   return (
-    <span className="rounded-full bg-teal-400/15 px-2 py-0.5 text-xs text-teal-300">
-      {t.sla_dias_restantes}d restantes
+    <span className="td-badge td-badge-ok">
+      <span aria-hidden="true">◷</span> {t.sla_dias_restantes}d restantes
+    </span>
+  );
+}
+
+function BrandMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  return (
+    <span className="td-mark" style={size === 'lg' ? { height: '3rem', width: '3rem', fontSize: '1.25rem' } : undefined} aria-hidden="true">
+      TD
     </span>
   );
 }
@@ -219,262 +234,330 @@ export default function App() {
 
   if (!authed) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <form
-          onSubmit={doLogin}
-          className="w-full max-w-sm rounded-2xl border border-teal-400/30 bg-white/5 p-8 shadow-xl"
-        >
-          <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            titular<span className="text-teal-400">-direto</span>
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Painel do administrador — pedidos do titular (LGPD)
-          </p>
-          <label className="mt-6 block text-sm text-slate-300" htmlFor="username">
-            Usuário
-          </label>
-          <input
-            id="username"
-            className="mt-1 w-full rounded-lg border border-white/15 bg-navy-soft px-3 py-2 text-white outline-none focus:border-teal-400"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-          />
-          <label className="mt-4 block text-sm text-slate-300" htmlFor="password">
-            Senha
-          </label>
-          <input
-            id="password"
-            type="password"
-            className="mt-1 w-full rounded-lg border border-white/15 bg-navy-soft px-3 py-2 text-white outline-none focus:border-teal-400"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-          />
-          {loginError && <p className="mt-3 text-sm text-red-300">{loginError}</p>}
-          <button
-            type="submit"
-            className="mt-6 w-full rounded-lg bg-teal-400 py-2 font-bold text-navy hover:bg-teal-300"
-          >
-            Entrar
-          </button>
-        </form>
+      <div className="min-h-screen">
+        <div className="td-topbar" aria-hidden="true" />
+        <div className="flex min-h-[calc(100vh-6px)] items-center justify-center px-4 py-10">
+          <div className="w-full max-w-md">
+            <form onSubmit={doLogin} className="td-card p-8" aria-label="Entrar no painel do administrador">
+              <div className="flex items-center gap-3">
+                <BrandMark size="lg" />
+                <div>
+                  <p className="td-eyebrow">Canal do cidadão · LGPD</p>
+                  <h1 className="text-2xl font-extrabold tracking-tight text-ink">
+                    titular<span className="text-civic">-direto</span>
+                  </h1>
+                </div>
+              </div>
+              <p className="td-rights mt-4 border-l-2 border-civic-soft pl-3">
+                “O titular tem o direito de saber, corrigir e apagar os seus dados — com
+                prazo e com prova.”
+              </p>
+              <p className="mt-3 text-sm text-ink-soft">
+                Painel do administrador — pedidos do titular, SLA de 15 dias e auditoria.
+              </p>
+              <div className="mt-6">
+                <label className="td-label" htmlFor="username">
+                  Usuário
+                </label>
+                <input
+                  id="username"
+                  className="td-input"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                />
+              </div>
+              <div className="mt-4">
+                <label className="td-label" htmlFor="password">
+                  Senha
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  className="td-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+              </div>
+              {loginError && (
+                <p role="alert" className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
+                  {loginError}
+                </p>
+              )}
+              <button type="submit" className="td-btn-primary td-btn-block mt-6">
+                Entrar no painel
+              </button>
+              <p className="td-hint mt-4 text-center">
+                Acesso restrito ao administrador do canal. A sessão expira por segurança.
+              </p>
+            </form>
+            <p className="mt-4 text-center text-xs text-ink-faint">
+              titular-direto · Canal de pedido do titular (LGPD) no WhatsApp
+            </p>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-6xl px-4 py-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-white">
-            titular<span className="text-teal-400">-direto</span>
-            <span className="ml-2 text-sm font-normal text-slate-400">painel do administrador</span>
-          </h1>
-          <p className="text-sm text-slate-400">
-            Pedidos do titular (LGPD) · SLA de {statusInfo?.sla_days ?? 15} dias · provedor:{' '}
-            {statusInfo?.provider ?? '—'}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <a
-            href="/v1/admin/auditoria.csv"
-            className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-teal-400"
-          >
-            Exportar auditoria (CSV)
-          </a>
-          <button
-            onClick={runRetention}
-            className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:border-teal-400"
-          >
-            Rodar retenção (30 dias)
-          </button>
-          <button
-            onClick={doLogout}
-            className="rounded-lg bg-white/10 px-3 py-2 text-sm text-slate-200 hover:bg-white/20"
-          >
-            Sair
-          </button>
-        </div>
-      </header>
-
-      {statusInfo && !statusInfo.webhook_configurado && (
-        <div className="mt-4 rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
-          ⚠ Webhook da empresa <strong>não configurado</strong>: os pedidos ficam
-          como “Aguardando empresa” e precisam ser respondidos manualmente por aqui.
-          Configure <code>WEBHOOK_URL</code> + <code>WEBHOOK_SECRET</code> para o
-          repasse automático. O bot nunca finge que repassou.
-        </div>
-      )}
-      {statusInfo && statusInfo.outbox_failed > 0 && (
-        <div className="mt-4 rounded-xl border border-red-400/50 bg-red-400/10 px-4 py-3 text-sm text-red-200">
-          ⚠ {statusInfo.outbox_failed} mensagem(ns) na fila de envio falharam após todas
-          as tentativas. Verifique o provedor de WhatsApp.
-        </div>
-      )}
-      {notice && (
-        <div className="mt-4 rounded-xl border border-teal-400/40 bg-teal-400/10 px-4 py-3 text-sm text-teal-200">
-          {notice}
-          <button onClick={() => setNotice('')} className="ml-3 underline">
-            fechar
-          </button>
-        </div>
-      )}
-
-      <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {(['aberto', 'aguardando_empresa', 'respondido', 'encerrado'] as TicketStatus[]).map(
-          (s) => (
-            <button
-              key={s}
-              onClick={() => setFilter(filter === s ? '' : s)}
-              className={`rounded-xl border px-4 py-3 text-left ${
-                filter === s
-                  ? 'border-teal-400 bg-teal-400/10'
-                  : 'border-white/10 bg-white/5'
-              }`}
-            >
-              <div className="text-2xl font-extrabold text-white">
-                {statusInfo?.tickets_por_status[s] ?? 0}
-              </div>
-              <div className="text-xs text-slate-400">{STATUS_LABEL[s]}</div>
+    <div className="min-h-screen">
+      <div className="td-topbar" aria-hidden="true" />
+      <div className="mx-auto max-w-6xl px-4 pb-10 pt-6">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <BrandMark />
+            <div>
+              <p className="td-eyebrow">Canal do cidadão · LGPD</p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-ink">
+                titular<span className="text-civic">-direto</span>
+                <span className="ml-2 text-sm font-semibold text-ink-soft">painel do administrador</span>
+              </h1>
+              <p className="mt-0.5 text-sm text-ink-soft">
+                Pedidos do titular · SLA de {statusInfo?.sla_days ?? 15} dias · provedor:{' '}
+                {statusInfo?.provider ?? '—'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a href="/v1/admin/auditoria.csv" className="td-btn-secondary">
+              Exportar auditoria (CSV)
+            </a>
+            <button onClick={runRetention} className="td-btn-secondary">
+              Rodar retenção (30 dias)
             </button>
-          ),
-        )}
-      </section>
+            <button onClick={doLogout} className="td-btn-ghost">
+              Sair
+            </button>
+          </div>
+        </header>
 
-      <main className="mt-6 grid gap-6 lg:grid-cols-5">
-        <section className="lg:col-span-3">
-          <h2 className="text-lg font-bold text-white">
-            Tickets {filter ? `— ${STATUS_LABEL[filter as TicketStatus]}` : ''}
-            {loading && <span className="ml-2 text-sm font-normal text-slate-400">carregando…</span>}
-          </h2>
-          {tickets.length === 0 ? (
-            <p className="mt-3 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-slate-400">
-              Nenhum ticket por aqui ainda. Quando um titular mandar “quero meus dados”
-              no WhatsApp, o pedido aparece nesta lista com o cronômetro do SLA.
+        {statusInfo && !statusInfo.webhook_configurado && (
+          <div className="td-alert td-alert-warning" role="alert">
+            <span className="td-alert-mark td-alert-mark-warning" aria-hidden="true">!</span>
+            <p>
+              <strong>Webhook da empresa não configurado:</strong> os pedidos ficam como
+              “Aguardando empresa” e precisam ser respondidos manualmente por aqui.
+              Configure <code className="rounded bg-white/70 px-1 font-mono text-[13px]">WEBHOOK_URL</code> +{' '}
+              <code className="rounded bg-white/70 px-1 font-mono text-[13px]">WEBHOOK_SECRET</code> para o
+              repasse automático. O bot nunca finge que repassou.
             </p>
-          ) : (
-            <ul className="mt-3 space-y-2">
-              {tickets.map((t) => (
-                <li key={t.id}>
-                  <button
-                    onClick={() => openTicket(t.id)}
-                    className={`w-full rounded-xl border p-4 text-left ${
-                      selected?.id === t.id
-                        ? 'border-teal-400 bg-teal-400/5'
-                        : 'border-white/10 bg-white/5 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold text-teal-300">{t.id}</span>
-                      <SlaBadge t={t} />
-                    </div>
-                    <div className="mt-1 text-sm text-slate-200">
-                      {TIPO_LABEL[t.tipo] ?? t.tipo} · {STATUS_LABEL[t.status]}
-                    </div>
-                    <div className="mt-1 text-xs text-slate-400">
-                      Criado em {fmtDate(t.created_at)} · prazo até {fmtDate(t.sla_deadline)} ·
-                      repasse: {t.webhook_status}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          </div>
+        )}
+        {statusInfo && statusInfo.outbox_failed > 0 && (
+          <div className="td-alert td-alert-danger" role="alert">
+            <span className="td-alert-mark td-alert-mark-danger" aria-hidden="true">!</span>
+            <p>
+              <strong>{statusInfo.outbox_failed} mensagem(ns) na fila de envio falharam</strong> após
+              todas as tentativas. Verifique o provedor de WhatsApp.
+            </p>
+          </div>
+        )}
+        {notice && (
+          <div className="td-alert td-alert-info" role="status" aria-live="polite">
+            <span className="td-alert-mark td-alert-mark-info" aria-hidden="true">✓</span>
+            <p className="flex-1">{notice}</p>
+            <button onClick={() => setNotice('')} className="font-semibold underline underline-offset-2" aria-label="Fechar aviso">
+              fechar
+            </button>
+          </div>
+        )}
 
-        <section className="lg:col-span-2">
-          {selected ? (
-            <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-              <h2 className="font-mono text-lg font-bold text-teal-300">{selected.id}</h2>
-              <p className="mt-1 text-sm text-slate-300">
-                {TIPO_LABEL[selected.tipo] ?? selected.tipo} · {STATUS_LABEL[selected.status]}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Contato: {selected.contato_mascarado} · criado em {fmtDateTime(selected.created_at)}
-                <br />
-                Prazo do SLA: {fmtDate(selected.sla_deadline)} · repasse: {selected.webhook_status}
-              </p>
-
-              <h3 className="mt-4 text-sm font-bold text-white">Mensagens</h3>
-              <ul className="mt-2 space-y-2">
-                {selected.mensagens.map((m) => (
-                  <li
-                    key={m.id}
-                    className={`rounded-lg px-3 py-2 text-sm ${
-                      m.direcao === 'out'
-                        ? 'ml-6 bg-teal-400/15 text-teal-100'
-                        : 'mr-6 bg-white/10 text-slate-200'
-                    }`}
-                  >
-                    <div className="text-xs text-slate-400">
-                      {m.direcao === 'out' ? 'Enviado ao titular' : 'Recebido do titular'} ·{' '}
-                      {fmtDateTime(m.created_at)}
-                    </div>
-                    <div className="whitespace-pre-wrap">
-                      {m.texto ?? '(texto apagado — dado de confirmação ou retenção de 30 dias)'}
-                    </div>
-                  </li>
-                ))}
-                {selected.mensagens.length === 0 && (
-                  <li className="text-sm text-slate-400">Sem mensagens registradas.</li>
-                )}
-              </ul>
-
-              <h3 className="mt-4 text-sm font-bold text-white">Auditoria (só metadados)</h3>
-              <ul className="mt-2 space-y-1 text-xs text-slate-400">
-                {selected.auditoria.map((a) => (
-                  <li key={a.id}>
-                    {fmtDateTime(a.created_at)} — <span className="text-slate-200">{a.evento}</span>{' '}
-                    <span className="font-mono">{a.meta}</span>
-                  </li>
-                ))}
-              </ul>
-
-              {selected.status !== 'encerrado' && (
-                <div className="mt-4">
-                  <label htmlFor="reply" className="text-sm font-bold text-white">
-                    Responder ao titular no WhatsApp
-                  </label>
-                  <textarea
-                    id="reply"
-                    rows={4}
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Escreva a resposta — ela chega no WhatsApp do titular com o protocolo."
-                    className="mt-1 w-full rounded-lg border border-white/15 bg-navy-soft px-3 py-2 text-sm text-white outline-none focus:border-teal-400"
-                  />
-                  <div className="mt-2 flex gap-2">
-                    <button
-                      onClick={respond}
-                      disabled={!replyText.trim()}
-                      className="rounded-lg bg-teal-400 px-4 py-2 text-sm font-bold text-navy disabled:opacity-40"
-                    >
-                      Enviar resposta
-                    </button>
-                    <button
-                      onClick={closeTicket}
-                      className="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200"
-                    >
-                      Encerrar ticket
-                    </button>
-                  </div>
+        <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Tickets por status">
+          {(['aberto', 'aguardando_empresa', 'respondido', 'encerrado'] as TicketStatus[]).map(
+            (s) => (
+              <button
+                key={s}
+                onClick={() => setFilter(filter === s ? '' : s)}
+                aria-pressed={filter === s}
+                className={`td-card-flat px-4 py-3 text-left transition-colors hover:border-civic ${
+                  filter === s ? 'border-2 border-civic bg-civic-mist' : ''
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[s]}`} aria-hidden="true" />
+                  <span className="text-2xl font-extrabold tracking-tight text-civic">
+                    {statusInfo?.tickets_por_status[s] ?? 0}
+                  </span>
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-slate-400">
-              Selecione um ticket para ver as mensagens, a auditoria e responder ao titular.
-            </div>
+                <div className="mt-0.5 text-xs font-semibold text-ink-soft">{STATUS_LABEL[s]}</div>
+              </button>
+            ),
           )}
         </section>
-      </main>
 
-      <footer className="mt-8 border-t border-white/10 pt-4 text-xs text-slate-500">
-        titular-direto · O bot não guarda base de titulares. Os dados de confirmação (CPF e
-        data de nascimento) vivem só na memória da conversa e são apagados após o repasse.
-        Textos de mensagem são apagados após 30 dias; a auditoria guarda só metadados.
-      </footer>
+        <main className="mt-6 grid items-start gap-6 lg:grid-cols-5">
+          <section className="lg:col-span-3" aria-label="Lista de tickets">
+            <h2 className="td-section-title">
+              Tickets {filter ? `— ${STATUS_LABEL[filter as TicketStatus]}` : ''}
+              {loading && <span className="ml-2 text-sm font-normal text-ink-faint">carregando…</span>}
+            </h2>
+            {tickets.length === 0 ? (
+              <div className="td-card-flat mt-3 p-5">
+                <p className="text-sm leading-relaxed text-ink-soft">
+                  Nenhum ticket por aqui ainda. Quando um titular mandar “quero meus dados”
+                  no WhatsApp, o pedido aparece nesta lista com o cronômetro do SLA.
+                </p>
+                <p className="td-rights mt-3 border-l-2 border-civic-soft pl-3">
+                  “Os seus direitos: confirmar, acessar, corrigir, anonimizar, bloquear,
+                  eliminar e se opor ao tratamento dos seus dados.”
+                </p>
+              </div>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {tickets.map((t) => (
+                  <li key={t.id}>
+                    <button
+                      onClick={() => openTicket(t.id)}
+                      aria-current={selected?.id === t.id}
+                      className={`td-card-flat w-full p-4 text-left transition-colors hover:border-civic ${
+                        selected?.id === t.id ? 'border-2 border-civic bg-civic-mist' : ''
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-bold text-civic">{t.id}</span>
+                        <SlaBadge t={t} />
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink">
+                        <span className={`h-2 w-2 rounded-full ${STATUS_DOT[t.status]}`} aria-hidden="true" />
+                        <span className="font-semibold">{TIPO_LABEL[t.tipo] ?? t.tipo}</span>
+                        <span className="text-ink-soft">· {STATUS_LABEL[t.status]}</span>
+                      </div>
+                      <div className="mt-1 font-mono text-xs text-ink-faint">
+                        Criado em {fmtDate(t.created_at)} · prazo até {fmtDate(t.sla_deadline)} ·
+                        repasse: {t.webhook_status}
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="lg:col-span-2" aria-label="Detalhe do ticket">
+            {selected ? (
+              <div className="td-card p-5">
+                <p className="td-eyebrow">Protocolo</p>
+                <h2 className="mt-0.5 font-mono text-lg font-bold text-civic">{selected.id}</h2>
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink">
+                  <span className={`h-2 w-2 rounded-full ${STATUS_DOT[selected.status]}`} aria-hidden="true" />
+                  <span className="font-semibold">{TIPO_LABEL[selected.tipo] ?? selected.tipo}</span>
+                  <span className="text-ink-soft">· {STATUS_LABEL[selected.status]}</span>
+                </p>
+                <dl className="mt-3 space-y-1 border-t border-line pt-3 text-xs text-ink-soft">
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-semibold text-ink">Contato</dt>
+                    <dd>{selected.contato_mascarado}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-semibold text-ink">Criado em</dt>
+                    <dd>{fmtDateTime(selected.created_at)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-semibold text-ink">Prazo do SLA</dt>
+                    <dd className="font-mono">{fmtDate(selected.sla_deadline)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="font-semibold text-ink">Repasse</dt>
+                    <dd>{selected.webhook_status}</dd>
+                  </div>
+                </dl>
+
+                <h3 className="mt-5 text-sm font-bold text-ink">Mensagens</h3>
+                <ul className="mt-2 space-y-2">
+                  {selected.mensagens.map((m) => (
+                    <li
+                      key={m.id}
+                      className={`rounded-xl border px-3 py-2.5 text-sm leading-relaxed ${
+                        m.direcao === 'out'
+                          ? 'ml-6 border-civic/25 bg-civic-soft text-ink'
+                          : 'mr-6 border-line bg-paper text-ink'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-ink-faint">
+                        {m.direcao === 'out' ? 'Enviado ao titular' : 'Recebido do titular'} ·{' '}
+                        {fmtDateTime(m.created_at)}
+                      </div>
+                      <div className="mt-0.5 whitespace-pre-wrap">
+                        {m.texto ?? '(texto apagado — dado de confirmação ou retenção de 30 dias)'}
+                      </div>
+                    </li>
+                  ))}
+                  {selected.mensagens.length === 0 && (
+                    <li className="text-sm text-ink-faint">Sem mensagens registradas.</li>
+                  )}
+                </ul>
+
+                <h3 className="mt-5 text-sm font-bold text-ink">Auditoria (só metadados)</h3>
+                <ul className="mt-2 space-y-1.5 border-t border-line pt-2 text-xs text-ink-soft">
+                  {selected.auditoria.map((a) => (
+                    <li key={a.id} className="leading-relaxed">
+                      <span className="font-mono">{fmtDateTime(a.created_at)}</span> —{' '}
+                      <span className="font-semibold text-ink">{a.evento}</span>{' '}
+                      <span className="font-mono">{a.meta}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {selected.status !== 'encerrado' && (
+                  <div className="mt-5 border-t border-line pt-4">
+                    <label htmlFor="reply" className="td-label">
+                      Responder ao titular no WhatsApp
+                    </label>
+                    <textarea
+                      id="reply"
+                      rows={4}
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder="Escreva a resposta — ela chega no WhatsApp do titular com o protocolo."
+                      className="td-textarea"
+                    />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        onClick={respond}
+                        disabled={!replyText.trim()}
+                        className="td-btn-primary"
+                      >
+                        Enviar resposta
+                      </button>
+                      <button onClick={closeTicket} className="td-btn-secondary">
+                        Encerrar ticket
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="td-card p-5">
+                <p className="td-eyebrow">Os seus direitos</p>
+                <p className="td-rights mt-2">
+                  “Todo titular pode confirmar se há tratamento, acessar os seus dados,
+                  pedir correção, anonimização, bloqueio ou eliminação — e se opor ao
+                  tratamento. A lei dá 15 dias para a resposta.”
+                </p>
+                <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-ink-soft">
+                  Selecione um ticket na lista para ver as mensagens, a auditoria e
+                  responder ao titular.
+                </p>
+              </div>
+            )}
+          </section>
+        </main>
+
+        <footer className="mt-10 border-t border-line pt-5">
+          <p className="td-rights">
+            “Os seus direitos valem para todos — e o prazo também: 15 dias, contados
+            da confirmação do pedido.”
+          </p>
+          <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+            titular-direto · O bot não guarda base de titulares. Os dados de confirmação
+            (CPF e data de nascimento) vivem só na memória da conversa e são apagados após
+            o repasse. Textos de mensagem são apagados após 30 dias; a auditoria guarda
+            só metadados.
+          </p>
+        </footer>
+      </div>
     </div>
   );
 }

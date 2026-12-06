@@ -1,14 +1,326 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/800.css';
 @import "tailwindcss";
 
+/* Fontes explícitas de conteúdo: a detecção automática não cobre web/src
+ * neste monorepo (vite root = web/), então declaramos as fontes. */
+@source "./*.tsx";
+@source "../index.html";
+
+/*
+ * titular-direto — Canal do cidadão / ouvidoria
+ * Design system próprio: balcão de serviço público moderno — limpo,
+ * confiável, acessível. Fundo claro, azul-cívico franco, nada de
+ * navy/teal/âmbar. Contraste AA, foco visível, rótulo em todo input.
+ */
 @theme {
-  --color-navy: #0a1628;
-  --color-navy-soft: #10233f;
-  --color-teal: #00d4b8;
-  --color-amber: #ffb020;
+  --color-paper: #f8fafc;
+  --color-civic: #1d4ed8;
+  --color-civic-deep: #1e40af;
+  --color-civic-soft: #dbeafe;
+  --color-civic-mist: #eff6ff;
+  --color-ink: #292524;
+  --color-ink-soft: #57534e;
+  --color-ink-faint: #78716c;
+  --color-line: #e7e5e4;
+  --color-line-strong: #d6d3d1;
+  --color-resolved: #15803d;
+  --color-resolved-soft: #dcfce7;
+  --color-attention: #92400e;
+  --color-attention-soft: #fef3c7;
+  --color-attention-line: #d97706;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-danger-line: #dc2626;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  background-color: #f8fafc;
 }
 
 body {
-  background-color: #0a1628;
-  color: #e8eef5;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background-color: #f8fafc;
+  color: #292524;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Foco visível em tudo que é interativo — canal de direitos tem que ser navegável por teclado. */
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background-color: #dbeafe;
+  color: #292524;
+}
+
+@layer components {
+  /* ---- Botões ---- */
+  .td-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    color: #ffffff;
+    background-color: #1d4ed8;
+    box-shadow: 0 1px 2px rgb(41 37 36 / 0.08);
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+  .td-btn-primary:hover:not(:disabled) {
+    background-color: #1e40af;
+  }
+  .td-btn-primary:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  .td-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    color: #292524;
+    background-color: #ffffff;
+    border: 1px solid #d6d3d1;
+    cursor: pointer;
+    transition: border-color 150ms ease, color 150ms ease;
+  }
+  .td-btn-secondary:hover {
+    border-color: #1d4ed8;
+    color: #1d4ed8;
+  }
+  .td-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    color: #57534e;
+    background-color: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .td-btn-ghost:hover {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+  }
+  .td-btn-block {
+    width: 100%;
+  }
+
+  /* ---- Cartões e superfícies ---- */
+  .td-card {
+    border-radius: 1rem;
+    border: 1px solid #e7e5e4;
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgb(41 37 36 / 0.06), 0 4px 16px rgb(41 37 36 / 0.05);
+  }
+  .td-card-flat {
+    border-radius: 0.75rem;
+    border: 1px solid #e7e5e4;
+    background-color: #ffffff;
+  }
+
+  /* ---- Formulário ---- */
+  .td-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #292524;
+  }
+  .td-hint {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: #78716c;
+  }
+  .td-input {
+    margin-top: 0.25rem;
+    width: 100%;
+    border-radius: 0.625rem;
+    border: 1px solid #d6d3d1;
+    background-color: #ffffff;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.875rem;
+    color: #292524;
+  }
+  .td-input::placeholder {
+    color: #78716c;
+  }
+  .td-input:focus {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px #dbeafe;
+    outline: none;
+  }
+  .td-textarea {
+    margin-top: 0.25rem;
+    width: 100%;
+    border-radius: 0.625rem;
+    border: 1px solid #d6d3d1;
+    background-color: #ffffff;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.625;
+    color: #292524;
+    resize: vertical;
+  }
+  .td-textarea::placeholder {
+    color: #78716c;
+  }
+  .td-textarea:focus {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 3px #dbeafe;
+    outline: none;
+  }
+
+  /* ---- Selos de status / SLA (nunca só cor: sempre com texto) ---- */
+  .td-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 9999px;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .td-badge-ok {
+    background-color: #dbeafe;
+    color: #1e40af;
+  }
+  .td-badge-resolved {
+    background-color: #dcfce7;
+    color: #15803d;
+  }
+  .td-badge-attention {
+    background-color: #fef3c7;
+    color: #92400e;
+  }
+  .td-badge-danger {
+    background-color: #fee2e2;
+    color: #b91c1c;
+  }
+  .td-badge-neutral {
+    background-color: #f5f5f4;
+    color: #57534e;
+  }
+
+  /* ---- Alertas ---- */
+  .td-alert {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    border-radius: 0.75rem;
+    border-width: 1px;
+    border-style: solid;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.625;
+  }
+  .td-alert-warning {
+    border-color: rgb(217 119 6 / 0.45);
+    background-color: #fef3c7;
+    color: #92400e;
+  }
+  .td-alert-danger {
+    border-color: rgb(220 38 38 / 0.45);
+    background-color: #fee2e2;
+    color: #b91c1c;
+  }
+  .td-alert-info {
+    border-color: rgb(29 78 216 / 0.3);
+    background-color: rgb(219 234 254 / 0.6);
+    color: #1e40af;
+  }
+  .td-alert-mark {
+    display: flex;
+    height: 1.25rem;
+    width: 1.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .td-alert-mark-warning {
+    background-color: #d97706;
+  }
+  .td-alert-mark-danger {
+    background-color: #dc2626;
+  }
+  .td-alert-mark-info {
+    background-color: #1d4ed8;
+  }
+
+  /* ---- Marca ---- */
+  .td-mark {
+    display: flex;
+    height: 2.5rem;
+    width: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.75rem;
+    background-color: #1d4ed8;
+    color: #ffffff;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    box-shadow: 0 1px 2px rgb(41 37 36 / 0.08);
+  }
+  .td-topbar {
+    height: 0.375rem;
+    width: 100%;
+    background-color: #1d4ed8;
+  }
+  .td-eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #1d4ed8;
+  }
+
+  /* ---- Títulos e texto corrido ---- */
+  .td-section-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #292524;
+  }
+  .td-rights {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.9375rem;
+    font-style: italic;
+    line-height: 1.7;
+    color: #57534e;
+  }
 }

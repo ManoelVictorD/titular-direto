@@ -42,6 +42,7 @@ jobs:
     name: build da imagem + Trivy
     runs-on: ubuntu-latest
     needs: build
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build da imagem

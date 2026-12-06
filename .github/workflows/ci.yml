@@ -21,6 +21,8 @@ jobs:
           node-version: '20'
           cache: npm
       - run: npm ci
+      - name: npm audit (bloqueia high/critical)
+        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
@@ -82,4 +84,10 @@ jobs:
       - name: Instalar Semgrep
         run: pipx install semgrep==1.188.0 || pip install --break-system-packages semgrep==1.188.0
       - name: Semgrep — varredura SAST (ERROR bloqueia)
-        run: semgrep scan --config auto --severity ERROR --error --exclude node_modules --exclude dist --exclude package-lock.json --exclude target --exclude .pio --exclude coverage
+        run: semgrep scan --config auto --severity ERROR --error --sarif --output semgrep.sarif --exclude node_modules --exclude dist --exclude package-lock.json --exclude target --exclude .pio --exclude coverage
+      - name: Upload SARIF (code scanning)
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

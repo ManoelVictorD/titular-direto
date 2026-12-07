@@ -173,3 +173,36 @@ conclusão, então um redelivery não duplica ticket (reinicia o fluxo).
   travar o próprio admin fora do painel (lockout). O controle atual é
   Argon2 + senha mínima de 12 + bloqueio progressivo de login + sessão
   HttpOnly com expiração. Decisão sobre TOTP cabe ao mantenedor.
+
+## Correção — baseline v2.3 (2026-12-07)
+
+- **A32 (Node 20 → 22):** CI (`node-version: '22'`) e `engines`
+  (`>=22.12` em `package.json` + lockfile); `Dockerfile` com
+  `node:22-bookworm-slim` fixado por digest nos dois estágios
+  (`sha256:d20a7b8b…`, verificado no Docker Hub em 07/12/2026). Mantido
+  o `bookworm-slim` (não o `alpine`): o build stage usa `apt-get` e
+  compila os módulos nativos (better-sqlite3/argon2).
+- **A34 (`actions.lock`):** lockfile gerado + job `lockfile` no CI
+  (`gh actions-lock --verify`); `zizmor` 1.33.1 no CI (job `zizmor`,
+  action `zizmorcore/zizmor-action` v0.9.2 fixada por SHA) e local — 0
+  achados após as correções (`persist-credentials: false` em todos os
+  checkouts; cooldown de 7 dias no Dependabot).
+- **A21 (teste adversário):** suíte em
+  `src/__tests__/adversarial.test.ts` (32 vetores) +
+  `docs/TESTE-ADVERSARIO.md`, executada localmente. Achado corrigido
+  na mesma passada: JSON malformado devolvia 500 (agora 400). Residual
+  documentado: replay do webhook (HMAC sem nonce/timestamp) — ver o
+  documento.
+- **A26 (plano de incidente):** `docs/INCIDENT-RESPONSE.md` criado.
+- **A25 (SBOM):** já presente — o job `docker` do CI gera SBOM CycloneDX
+  com Trivy e publica o artefato `sbom-titular-direto`; verificado, sem
+  job duplicado.
+- **PinnedDeps:** imagens Docker fixadas por digest (acima); todas as
+  Actions fixadas por SHA (A17); `pipx install semgrep==1.188.0` sem
+  hash — o Scorecard conta como não fixado (mesma situação do
+  preco-certo: melhoria futura, ver o relatório).
+- **Dependabot:** ignorado o major do `eslint` (≥ 10) em
+  `.github/dependabot.yml` — o `@typescript-eslint` 8.x não suporta o
+  ESLint 10 (o PR #12 do Dependabot quebrava o Lint); revisitar quando
+  sair o `@typescript-eslint` compatível.
+- **Testes:** 78 → 110 (32 vetores adversários novos).

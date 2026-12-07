@@ -1,1 +1,45 @@
-{"dependencies":{"@fastify/static":"^11.0.0","@fontsource/inter":"^5.3.1","@whiskeysockets/baileys":"6.7.24","argon2":"^0.41.1","better-sqlite3":"^12.4.1","fastify":"^5.6.0","zod":"^4.1.0"},"description":"Canal de pedido do titular (LGPD) no WhatsApp — ticket, SLA de 15 dias, repasse por webhook e trilha de auditoria. Sem base de titulares.","devDependencies":{"@tailwindcss/vite":"^4.1.0","@types/better-sqlite3":"^7.6.13","@types/node":"^24.0.0","@types/react":"^19.1.0","@types/react-dom":"^19.1.0","@vitejs/plugin-react":"^4.6.0","eslint":"^9.28.0","react":"^19.1.0","react-dom":"^19.1.0","tailwindcss":"^4.1.0","tsx":"^4.20.0","typescript":"^5.9.0","typescript-eslint":"^8.34.0","vite":"^6.3.0","vitest":"^4.1.12"},"engines":{"node":">=20"},"license":"MIT","name":"titular-direto","private":true,"scripts":{"build":"tsc -p tsconfig.json && vite build -c web/vite.config.ts","dev":"tsx watch src/server.ts","lint":"eslint src web/src","start":"node dist/server.js","test":"vitest run","typecheck":"tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fontsource/inter": "^5.3.1",
+    "@whiskeysockets/baileys": "6.7.24",
+    "argon2": "^0.41.1",
+    "better-sqlite3": "^12.4.1",
+    "fastify": "^5.6.0",
+    "zod": "^4.1.0"
+  },
+  "description": "Canal de pedido do titular (LGPD) no WhatsApp — ticket, SLA de 15 dias, repasse por webhook e trilha de auditoria. Sem base de titulares.",
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.6.0",
+    "eslint": "^9.28.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.34.0",
+    "vite": "^6.3.0",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "license": "MIT",
+  "name": "titular-direto",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build -c web/vite.config.ts",
+    "dev": "tsx watch src/server.ts",
+    "lint": "eslint src web/src",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

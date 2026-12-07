@@ -134,8 +134,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
       (req as unknown as { rawBody: string }).rawBody = body as string;
       try {
         done(null, JSON.parse(body as string));
-      } catch (err) {
-        done(err as Error, undefined);
+      } catch {
+        // JSON malformado é erro do cliente (400), não interno (500): o
+        // erro do parser precisa carregar o statusCode, senão o Fastify
+        // devolve 500. Achado do teste adversário (A21, 2026-12-07).
+        const err = new Error('Corpo JSON inválido.');
+        (err as unknown as { statusCode: number }).statusCode = 400;
+        done(err, undefined);
       }
     },
   );

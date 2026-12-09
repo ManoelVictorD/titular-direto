@@ -1,8 +1,13 @@
 /**
  * Provedor Baileys — API não oficial do WhatsApp.
  *
- * @whiskeysockets/baileys PINADO em 6.7.24 (nunca `latest`: aponta para a
- * 7.x, ainda em release candidate; nunca @adiwajshing/baileys, abandonado).
+ * @whiskeysockets/baileys PINADO em 7.2.0 (nunca `latest`; nunca
+ * @adiwajshing/baileys, abandonado). Subido de 6.7.24 para 7.2.0 na
+ * auditoria dupla de 09/12/2026 (extensão A36 v2.6): o 6.7.24 trazia
+ * `libsignal` por URL git (`git+https://github.com/whiskeysockets/
+ * libsignal-node.git`), proibida pela baseline; o 7.2.0 declara
+ * `libsignal: ^7.0.1` no npm, sem URL git. Testes 110/110 + build
+ * verificados localmente após o bump.
  *
  * MITIGAÇÕES (mesmas do cobra-pix, ver docs/whatsapp-evolucao.md):
  * - número DEDICADO (nunca o pessoal da empresa);

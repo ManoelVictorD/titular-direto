@@ -23,7 +23,7 @@
 | Vazamento de log | Log de aplicação ou de auditoria contém dado pessoal | Logs só com metadados; auditoria com allowlist de chaves (rejeita qualquer outra chave); teste automatizado com dados marcados verifica que nada vaza |
 | Abuso do canal | Usa o número do bot para spam / disparo em massa | O bot só responde a quem escreveu primeiro; sem disparo em massa; volume baixo; número dedicado (ver `docs/whatsapp-evolucao.md`) |
 | Negação de serviço | Enche o bot de mensagens e derruba o processo | Falha isolada por mensagem (o handler nunca derruba o socket); fila outbox com retry limitado (5 tentativas); validação Zod em toda entrada da API |
-| Dependência comprometida | Pacote npm malicioso | Lockfile versionado; Baileys pinado em 6.7.24 (nunca `latest`); Dependabot; Trivy na imagem no CI; Gitleaks no histórico |
+| Dependência comprometida | Pacote npm malicioso | Lockfile versionado; Baileys pinado em 7.2.0 (nunca `latest`; 6.7.24 → 7.2.0 em 09/12/2026, extensão A36 v2.6: o 6.7.24 trazia `libsignal` por URL git, proibida pela baseline — removido pelo bump); Dependabot; Trivy na imagem no CI; Gitleaks no histórico |
 
 ## O que NÃO é ameaça neste projeto (fora de escopo, documentado)
 

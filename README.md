@@ -121,7 +121,7 @@ painel. Os testes automatizados usam esse provedor.
 | Peça | Escolha |
 |---|---|
 | Bot + API | Node 20 + TypeScript + Fastify v5 |
-| WhatsApp | `@whiskeysockets/baileys` **6.7.24 pinado** |
+| WhatsApp | `@whiskeysockets/baileys` **7.2.0 pinado** |
 | Painel | React + Tailwind v4 (servido pelo próprio Fastify) |
 | Banco | SQLite via `better-sqlite3` |
 | Validação | Zod v4 |

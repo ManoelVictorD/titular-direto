@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createHmac, randomUUID } from 'node:crypto';
-import { ensureAdmin, createSession, validateSession, deleteSession } from '../auth.js';
+import { createHmac } from 'node:crypto';
+import { ensureAdmin, createSession, validateSession } from '../auth.js';
 import { loadConfig } from '../config.js';
 import { openDatabase } from '../db.js';
 import { createApp, parseCookies } from '../server.js';
@@ -401,7 +401,7 @@ describe('fluxo de conversa — injeção e cancelamento', () => {
   });
 
   it('CPF válido com formatação (pontos/traço) é aceito e guardado só com dígitos', () => {
-    const { session, results } = runFlow(['quero meus dados', '529.982.247-25', DOB_VALIDA]);
+    const { results } = runFlow(['quero meus dados', '529.982.247-25', DOB_VALIDA]);
     expect(results[2]?.completed).not.toBeNull();
     expect(results[2]?.completed?.dado1Cpf).toBe('52998224725');
     expect(results[2]?.completed?.dado2DobIso).toBe('1990-03-15');

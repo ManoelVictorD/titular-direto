@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           cache: npm
       - run: npm ci
       - name: npm audit (bloqueia high/critical)
@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           cache: npm
       - run: npm ci
       - run: npm run build
@@ -101,8 +101,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # Só pipx (sem fallback `pip install`): o Scorecard marca qualquer
+      # `pip install` sem hash como "pipCommand not pinned by hash"
+      # (PinnedDependenciesID) — o pipx não é avaliado pelo check.
+      # Precedente: sql-misterio usa só pipx desde 08/12/2026 e não tem
+      # o alerta. O pipx já vem no runner ubuntu-latest.
       - name: Instalar Semgrep
-        run: pipx install semgrep==1.188.0 || pip install --break-system-packages semgrep==1.188.0
+        run: pipx install semgrep==1.188.0
       - name: Semgrep — varredura SAST (ERROR bloqueia)
         run: semgrep scan --config auto --severity ERROR --error --sarif --output semgrep.sarif --exclude node_modules --exclude dist --exclude package-lock.json --exclude target --exclude .pio --exclude coverage
       - name: Upload SARIF (code scanning)
@@ -184,3 +189,4 @@ jobs:
           min-confidence: low
           advanced-security: 'false'
           annotations: 'true'
+

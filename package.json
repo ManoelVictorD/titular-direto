@@ -8,7 +8,7 @@
     "fastify": "^5.6.0",
     "zod": "^4.1.0"
   },
-  "description": "Canal de pedido do titular (LGPD) no WhatsApp \u2014 ticket, SLA de 15 dias, repasse por webhook e trilha de auditoria. Sem base de titulares.",
+  "description": "Canal de pedido do titular (LGPD) no WhatsApp — ticket, SLA de 15 dias, repasse por webhook e trilha de auditoria. Sem base de titulares.",
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
     "@types/better-sqlite3": "^7.6.13",
@@ -17,6 +17,7 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.28.0",
+    "fast-check": "^4.11.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.0",

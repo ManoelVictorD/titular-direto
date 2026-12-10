@@ -206,3 +206,10 @@ conclusão, então um redelivery não duplica ticket (reinicia o fluxo).
   ESLint 10 (o PR #12 do Dependabot quebrava o Lint); revisitar quando
   sair o `@typescript-eslint` compatível.
 - **Testes:** 78 → 110 (32 vetores adversários novos).
+
+## Correção — baseline v2.7 (2026-12-10, auditoria dupla)
+
+- **A32 (Node 25 EOL → 24.24.0):** `Dockerfile` com `node:24.24.0-bookworm-slim` fixado por
+  digest nos dois estágios (`sha256:115c0283…`, verificado na API do Docker Hub em 10/12/2026);
+  CI (`node-version: 24.24.0`) e `engines` (`>=24.24.0` em `package.json` + lockfile). O Node 25
+  está EOL e não recebe correção (release de segurança de 09/dez/2026, 17 CVEs).

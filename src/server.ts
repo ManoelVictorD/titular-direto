@@ -63,7 +63,16 @@ export function parseCookies(req: FastifyRequest): Record<string, string> {
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
     if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-    out[k] = decodeURIComponent(v.join('='));
+    // Cookie malformado (ex.: `td_session=%`) não pode derrubar a
+    // requisição com 500: o decodeURIComponent levanta URIError e o
+    // Fastify devolveria erro interno (A10). A parte inválida é
+    // descartada e a sessão segue sem ela → 401, não 500 (achado da
+    // auditoria 11/12/2026; coberto por server.test.ts).
+    try {
+      out[k] = decodeURIComponent(v.join('='));
+    } catch {
+      continue;
+    }
   }
   return out;
 }

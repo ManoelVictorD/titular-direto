@@ -213,3 +213,8 @@ conclusão, então um redelivery não duplica ticket (reinicia o fluxo).
   digest nos dois estágios (`sha256:115c0283…`, verificado na API do Docker Hub em 10/12/2026);
   CI (`node-version: 24.24.0`) e `engines` (`>=24.24.0` em `package.json` + lockfile). O Node 25
   está EOL e não recebe correção (release de segurança de 09/dez/2026, 17 CVEs).
+
+## Canary token — tripwire de detecção (A49, plantada 11/12/2026)
+
+- **URL:** https://canarytokens.com/terms/1is1mhh0awyfryw1taw2uh4dz/index.html (tipo URL, nunca credencial)
+- **Alerta:** victorduarterabelo@gmail.com — se a URL for acessada, um alerta vai para o e-mail de monitoramento.

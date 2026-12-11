@@ -59,6 +59,27 @@ describe('API do painel (auth, CSRF, tickets)', () => {
     db.close();
   });
 
+  it('cookie malformado não dá 500: sessão inválida → 401 (A10)', async () => {
+    // Achado da auditoria 11/12/2026: decodeURIComponent('%') levanta
+    // URIError e o Fastify devolvia 500. Agora a parte inválida é
+    // descartada e a sessão segue sem ela → 401.
+    const { db, app } = await testApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/admin/tickets',
+      headers: { cookie: 'td_session=%' },
+    });
+    expect(res.statusCode).toBe(401);
+    const res2 = await app.inject({
+      method: 'GET',
+      url: '/v1/admin/tickets',
+      headers: { cookie: 'td_session=%zz; outro=ok' },
+    });
+    expect(res2.statusCode).toBe(401);
+    await app.close();
+    db.close();
+  });
+
   it('login certo → lista tickets; POST sem CSRF → 403; com CSRF → funciona', async () => {
     const { db, app, provider } = await testApp();
     const t = createTicket(db, { tipo: 'acesso', contatoJid: '5511999999999@s.whatsapp.net' });

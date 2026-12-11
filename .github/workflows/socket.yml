@@ -8,6 +8,11 @@ on:
     branches: [main]
   schedule:
     - cron: '0 7 * * 1'
+# Permissões mínimas no nível do workflow: as escritas vivem nos jobs
+# que precisam delas (zizmor: excessive-permissions quando ficam no topo).
+permissions:
+  contents: read
+
 jobs:
   socket:
     runs-on: ubuntu-latest

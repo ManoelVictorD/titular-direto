@@ -476,12 +476,15 @@ describe('fluxo de conversa — injeção e cancelamento', () => {
 });
 
 describe('cookies — chaves perigosas', () => {
-  it('parseCookies ignora __proto__/constructor/prototype e não polui', () => {
+  it('parseCookies guarda __proto__ como chave de Map, sem poluir o protótipo', () => {
     const fake = { headers: { cookie: '__proto__=poluido; constructor=x; prototype=y; td_session=abc' } } as never;
     const out = parseCookies(fake);
-    expect(out.td_session).toBe('abc');
+    expect(out.get('td_session')).toBe('abc');
     expect(({} as Record<string, unknown>).poluido).toBeUndefined();
-    expect(out.__proto__).toBeUndefined();
+    // Num Map, '__proto__' é só uma chave: fica guardado, sem tocar no
+    // protótipo (o comportamento antigo, com objeto + denylist, virou
+    // Map justamente para a classe de ataque sumir por construção).
+    expect(out.get('__proto__')).toBe('poluido');
   });
 });
 

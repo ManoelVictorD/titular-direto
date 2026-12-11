@@ -50,26 +50,27 @@ export interface AppDeps {
 const SESSION_COOKIE = 'td_session';
 
 /**
- * Parseia o header Cookie. Chaves perigosas (`__proto__`, `constructor`,
- * `prototype`) são ignoradas: o header vem do cliente e `out[k] = ...`
- * com `k === '__proto__'` poluiria o protótipo do objeto (prototype
- * pollution, CodeQL js/remote-property-injection).
+ * Parseia o header Cookie e devolve um `Map` (nunca um objeto comum).
+ *
+ * Por que `Map`: o CodeQL (`js/remote-property-injection`, alerta #21,
+ * 11/12/2026) sinaliza `out[k] = ...` com `k` vindo do cliente — mesmo
+ * com a denylist de `__proto__`/`constructor`/`prototype` e o
+ * `Object.create(null)` que o código tinha antes, o padrão em si é o
+ * que a query flagra. Num `Map` não existe escrita de propriedade:
+ * `__proto__` vira só mais uma chave, sem tocar em protótipo nenhum —
+ * a classe de ataque some por construção, e a denylist deixa de ser
+ * necessária. Cookie malformado (ex.: `td_session=%`) continua sendo
+ * descartado sem derrubar a requisição (o decodeURIComponent levanta
+ * URIError → 401, não 500; A10).
  */
-export function parseCookies(req: FastifyRequest): Record<string, string> {
+export function parseCookies(req: FastifyRequest): Map<string, string> {
   const header = req.headers.cookie ?? '';
-  // Objeto sem protótipo: mesmo que uma chave perigosa chegasse aqui, a
-  // atribuição criaria uma propriedade própria, nunca poluiria o protótipo.
-  const out: Record<string, string> = Object.create(null);
+  const out = new Map<string, string>();
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-    // Cookie malformado (ex.: `td_session=%`) não pode derrubar a
-    // requisição com 500: o decodeURIComponent levanta URIError e o
-    // Fastify devolveria erro interno (A10). A parte inválida é
-    // descartada e a sessão segue sem ela → 401, não 500 (achado da
-    // auditoria 11/12/2026; coberto por server.test.ts).
+    if (!k) continue;
     try {
-      out[k] = decodeURIComponent(v.join('='));
+      out.set(k, decodeURIComponent(v.join('=')));
     } catch {
       continue;
     }
@@ -157,7 +158,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   const requireAuth = async (
     req: FastifyRequest,
   ): Promise<SessionInfo | null> => {
-    const token = parseCookies(req)[SESSION_COOKIE];
+    const token = parseCookies(req).get(SESSION_COOKIE);
     return validateSession(db, token);
   };
 
@@ -215,7 +216,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
 
   app.post('/v1/auth/logout', async (req, reply) => {
-    const token = parseCookies(req)[SESSION_COOKIE];
+    const token = parseCookies(req).get(SESSION_COOKIE);
     if (token) deleteSession(db, token);
     const secureFlag = config.SESSION_COOKIE_SECURE ? '; Secure' : '';
     return reply

@@ -131,10 +131,10 @@ describe('parseCookies (prototype pollution)', () => {
     });
     expect(res.statusCode).toBe(401);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    // Unidade: a chave perigosa é descartada, a normal é lida.
+    // Unidade: __proto__ vira chave do Map (não polui) e a normal é lida.
     const parsed = parseCookies({ headers: { cookie: 'td_session=abc; __proto__=x; constructor=y' } } as never);
-    expect(parsed.td_session).toBe('abc');
-    expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(false);
+    expect(parsed.get('td_session')).toBe('abc');
+    expect(parsed.get('__proto__')).toBe('x');
     await app.close();
     db.close();
   });

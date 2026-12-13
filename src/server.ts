@@ -549,8 +549,8 @@ export async function startServer(): Promise<void> {
 
   // Processa a fila de envio a cada 10 s (caso algum envio tenha ficado pendente).
   const outboxTimer = setInterval(() => {
-    void processOutbox(db, provider).catch((err) => {
-      console.error('[outbox] erro ao processar fila:', err instanceof Error ? err.message : err);
+    void processOutbox(db, provider).catch(() => {
+      console.error('[outbox] erro ao processar fila (detalhes omitidos do log).');
     });
   }, 10_000);
   // Job de retenção 1x por dia.
@@ -575,8 +575,8 @@ export async function startServer(): Promise<void> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  startServer().catch((err) => {
-    console.error('[titular-direto] falha ao subir:', err instanceof Error ? err.name : 'erro desconhecido');
+  startServer().catch(() => {
+    console.error('[titular-direto] falha ao subir (detalhes omitidos do log).');
     process.exit(1);
   });
 }

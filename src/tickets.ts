@@ -8,7 +8,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { contactHash, type TicketRow, type TicketStatus, type TicketType } from './db.js';
+import { contactHashForDb, type TicketRow, type TicketStatus, type TicketType } from './db.js';
+import { normalizePage, type PageOptions } from './audit.js';
 
 export const SLA_DAYS_DEFAULT = 15;
 
@@ -51,43 +52,62 @@ export function createTicket(
 ): TicketRow {
   const created = (input.createdAt ?? new Date()).toISOString();
   const slaDays = input.slaDays ?? SLA_DAYS_DEFAULT;
-  const id = `TD-${randomUUID().slice(0, 8).toUpperCase()}`;
-  const row: TicketRow = {
-    id,
-    tipo: input.tipo,
-    status: 'aberto',
-    canal: 'whatsapp',
-    contato_hash: contactHash(input.contatoJid),
-    contato_jid: input.contatoJid,
-    created_at: created,
-    sla_deadline: addDays(created, slaDays),
-    responded_at: null,
-    closed_at: null,
-    webhook_status: 'nao_configurado',
-    webhook_attempts: 0,
-  };
-  db.prepare(
+  const insert = db.prepare(
     `INSERT INTO tickets (id, tipo, status, canal, contato_hash, contato_jid,
       created_at, sla_deadline, responded_at, closed_at, webhook_status, webhook_attempts)
      VALUES (@id, @tipo, @status, @canal, @contato_hash, @contato_jid,
       @created_at, @sla_deadline, @responded_at, @closed_at, @webhook_status, @webhook_attempts)`,
-  ).run(row);
-  return row;
+  );
+  // Protocolo TD-XXXXXXXX (32 bits): colisão de PK não pode derrubar o
+  // pedido — regenera e tenta de novo (retry limitado).
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const row: TicketRow = {
+      id: `TD-${randomUUID().slice(0, 8).toUpperCase()}`,
+      tipo: input.tipo,
+      status: 'aberto',
+      canal: 'whatsapp',
+      contato_hash: contactHashForDb(db, input.contatoJid),
+      contato_jid: input.contatoJid,
+      created_at: created,
+      sla_deadline: addDays(created, slaDays),
+      responded_at: null,
+      closed_at: null,
+      webhook_status: 'nao_configurado',
+      webhook_attempts: 0,
+    };
+    try {
+      insert.run(row);
+      return row;
+    } catch (err) {
+      const code = (err as { code?: string }).code ?? '';
+      const message = err instanceof Error ? err.message : '';
+      const isCollision = code.startsWith('SQLITE_CONSTRAINT') || /UNIQUE/i.test(message);
+      if (!isCollision || attempt === 9) throw err;
+    }
+  }
+  throw new Error('Não foi possível gerar um protocolo único para o ticket.');
 }
 
 export function getTicket(db: Database.Database, id: string): TicketRow | undefined {
   return db.prepare('SELECT * FROM tickets WHERE id = ?').get(id) as TicketRow | undefined;
 }
 
-export function listTickets(db: Database.Database, status?: string): TicketRow[] {
+export function listTickets(
+  db: Database.Database,
+  status?: string,
+  page: PageOptions = {},
+): TicketRow[] {
+  const { limit, offset } = normalizePage(page, 200, 500);
   if (status) {
     return db
-      .prepare('SELECT * FROM tickets WHERE status = ? ORDER BY sla_deadline ASC')
-      .all(status) as TicketRow[];
+      .prepare(
+        'SELECT * FROM tickets WHERE status = ? ORDER BY sla_deadline ASC LIMIT ? OFFSET ?',
+      )
+      .all(status, limit, offset) as TicketRow[];
   }
   return db
-    .prepare('SELECT * FROM tickets ORDER BY created_at DESC')
-    .all() as TicketRow[];
+    .prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT ? OFFSET ?')
+    .all(limit, offset) as TicketRow[];
 }
 
 export function setTicketStatus(

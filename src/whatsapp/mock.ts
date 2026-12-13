@@ -33,8 +33,8 @@ export class MockWhatsAppProvider implements WhatsAppProvider {
   }
 
   /** Simula uma mensagem chegando do titular. */
-  async receive(fromJid: string, text: string): Promise<void> {
+  async receive(fromJid: string, text: string, messageId?: string): Promise<void> {
     if (!this.handler) throw new Error('nenhum handler registrado (chame onMessage primeiro)');
-    await this.handler(fromJid, text);
+    await this.handler(fromJid, text, messageId);
   }
 }

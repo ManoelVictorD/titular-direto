@@ -13,17 +13,44 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
 import type Database from 'better-sqlite3';
 
+// Hash Argon2id de uma senha descartável, só para equalizar o timing do
+// login quando o usuário não existe (não é credencial de ninguém).
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$cnPdVUy+f9Ze/q3ZooRFUA$bMxvMtGiLSiRxrhkuqiHId53MhWzycOUyc6Z2JK6qfE';
+
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export interface EnsureAdminResult {
+  created: boolean;
+  /** true quando ADMIN_PASSWORD mudou: hash trocado e sessões revogadas. */
+  rotated: boolean;
+}
+
+/**
+ * Cria o admin na primeira subida. ROTAÇÃO: se o admin já existe e
+ * ADMIN_PASSWORD está definido e DIFERE da senha atual, a senha é
+ * rotacionada (novo hash Argon2) e TODAS as sessões do admin são
+ * revogadas — trocar a senha no .env e reiniciar é o procedimento de
+ * rotação. Se a senha do .env é a atual, nada muda. Sem ADMIN_PASSWORD
+ * e com admin existente, segue com o hash guardado.
+ */
 export async function ensureAdmin(
   db: Database.Database,
   username: string,
   passwordFromEnv: string | undefined,
-): Promise<void> {
-  const existing = db.prepare('SELECT id FROM admins WHERE username = ?').get(username);
-  if (existing) return;
+): Promise<EnsureAdminResult> {
+  const existing = db.prepare('SELECT id FROM admins WHERE username = ?').get(username) as
+    | { id: number }
+    | undefined;
+  if (existing) {
+    if (!passwordFromEnv) return { created: false, rotated: false };
+    const currentOk = await verifyAdminPassword(db, username, passwordFromEnv);
+    if (currentOk) return { created: false, rotated: false };
+    await rotateAdminPassword(db, username, passwordFromEnv);
+    return { created: false, rotated: true };
+  }
   if (!passwordFromEnv) {
     throw new Error(
       'ADMIN_PASSWORD não configurado: defina a senha do painel no .env antes da primeira subida (falha fechada).',
@@ -33,6 +60,25 @@ export async function ensureAdmin(
   db.prepare(
     'INSERT INTO admins (username, password_hash, created_at) VALUES (?, ?, ?)',
   ).run(username, passwordHash, new Date().toISOString());
+  return { created: true, rotated: false };
+}
+
+/** Troca a senha do admin e revoga todas as sessões dele. */
+export async function rotateAdminPassword(
+  db: Database.Database,
+  username: string,
+  newPassword: string,
+): Promise<void> {
+  if (newPassword.length < 12) {
+    throw new Error('ADMIN_PASSWORD deve ter pelo menos 12 caracteres.');
+  }
+  const row = db.prepare('SELECT id FROM admins WHERE username = ?').get(username) as
+    | { id: number }
+    | undefined;
+  if (!row) throw new Error(`Admin não encontrado: ${username}`);
+  const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+  db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(passwordHash, row.id);
+  db.prepare('DELETE FROM sessions WHERE admin_id = ?').run(row.id);
 }
 
 export async function verifyAdminPassword(
@@ -43,7 +89,16 @@ export async function verifyAdminPassword(
   const row = db
     .prepare('SELECT password_hash FROM admins WHERE username = ?')
     .get(username) as { password_hash: string } | undefined;
-  if (!row) return false;
+  if (!row) {
+    // Dummy hash: usuário inexistente paga o mesmo custo Argon2 de um
+    // usuário real — sem enumeração de usuários por timing.
+    try {
+      await argon2.verify(DUMMY_PASSWORD_HASH, password);
+    } catch {
+      /* resultado descartado de propósito */
+    }
+    return false;
+  }
   try {
     return await argon2.verify(row.password_hash, password);
   } catch {

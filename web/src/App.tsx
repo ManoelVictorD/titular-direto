@@ -180,7 +180,10 @@ export default function App() {
   };
 
   const doLogout = async () => {
-    await fetch('/v1/auth/logout', { method: 'POST' });
+    await fetch('/v1/auth/logout', {
+      method: 'POST',
+      headers: csrf ? { 'x-csrf-token': csrf } : {},
+    });
     setCsrf(null);
     sessionStorage.removeItem('td_csrf');
     setSelected(null);

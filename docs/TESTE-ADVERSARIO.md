@@ -37,7 +37,7 @@ memória, nunca persistidos).
 | 15 | JSON malformado no login | parser JSON | ⚠️ ENCONTRADO E CORRIGIDO — o parser customizado devolvia 500; agora devolve 400 |
 | 16 | Webhook com assinatura válida; corpo adulterado; segredo errado | `/v1/webhook-in` | ✅ BLOQUEADO — 200 / 401 / 401 |
 | 17 | Assinatura sem `sha256=`, vazia ou ausente | `/v1/webhook-in` | ✅ BLOQUEADO — 401 |
-| 18 | Replay do mesmo payload assinado | `/v1/webhook-in` | ⚠️ DOCUMENTADO — o HMAC continua válido (sem nonce/timestamp); o replay re-envia a mesma mensagem ao titular. Ver "Risco residual" |
+| 18 | Replay do mesmo payload assinado | `/v1/webhook-in` | ✅ CORRIGIDO em 13/12/2026 — chave de idempotência persistida (replay responde `duplicate:true`, sem novo envio) + envelope opcional timestamp+nonce assinado com janela de 5 min; ticket encerrado responde 409 |
 | 19 | ticket_id inexistente / com injeção SQL | `/v1/webhook-in` | ✅ BLOQUEADO — 404 (não 500) |
 | 20 | Mensagem vazia / com 2001 caracteres; ticket_id vazio | `/v1/webhook-in` | ✅ BLOQUEADO — 400 |
 | 21 | Sem `WEBHOOK_SECRET` configurado | `/v1/webhook-in` | ✅ CORRETO — 503 (falha fechada) |
@@ -65,13 +65,13 @@ memória, nunca persistidos).
 
 ## Risco residual conhecido
 
-- **Replay do webhook (vetor 18):** o HMAC-SHA256 não tem nonce nem
-  timestamp, então o mesmo payload assinado pode ser re-enviado e é
-  aceito de novo — o efeito é re-enviar a mesma mensagem ao titular
-  (outbox). Mitigação futura: incluir `ts` + nonce no payload assinado
-  e rejeitar replays (janela de 5 min + dedup por hash do corpo).
-  Gatilho de revisita: qualquer relato de mensagem duplicada ao titular.
-  Prazo: revisão mensal da baseline (31/12/2026).
+- **Replay do webhook (vetor 18): CORRIGIDO em 13/12/2026** (auditoria
+  quíntupla, frente 5). O `/v1/webhook-in` persiste a chave de
+  idempotência derivada do material assinado — replay não gera nova
+  mensagem nem auditoria — e aceita envelope `x-titular-timestamp` +
+  `x-titular-nonce` com assinatura sobre `timestamp.nonce.corpo`
+  (janela de 5 min) para respostas legítimas repetidas. Ticket
+  encerrado não ressuscita (409).
 - **Detalhe de correção sem teto (vetor 30):** o fluxo aceita um
   detalhe de correção de qualquer tamanho. O WhatsApp limita a mensagem
   na origem (~64 KB); o payload do webhook para a empresa cresce junto.

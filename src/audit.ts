@@ -28,10 +28,21 @@ export function appendAudit(
   meta: AuditMeta = {},
   at?: Date,
 ): AuditRow {
-  for (const key of Object.keys(meta)) {
+  for (const [key, value] of Object.entries(meta)) {
     if (!ALLOWED_META_KEYS.has(key)) {
       throw new Error(
         `Chave de auditoria não permitida: "${key}". A auditoria aceita só metadados (allowlist).`,
+      );
+    }
+    // Valor também é fechado: string curta de enum (sem espaço, sem dado
+    // pessoal, sem fórmula de planilha), número finito ou booleano.
+    const valid =
+      (typeof value === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(value)) ||
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      typeof value === 'boolean';
+    if (!valid) {
+      throw new Error(
+        `Valor de auditoria não permitido para "${key}". A auditoria aceita só metadados curtos de enum/número/booleano.`,
       );
     }
   }
@@ -49,24 +60,43 @@ export function appendAudit(
   return { id: Number(info.lastInsertRowid), ...row } as AuditRow;
 }
 
+export interface PageOptions {
+  limit?: number;
+  offset?: number;
+}
+
+export function normalizePage(opts: PageOptions = {}, defaultLimit = 200, maxLimit = 1000) {
+  const limit = Math.min(maxLimit, Math.max(1, Math.floor(opts.limit ?? defaultLimit) || defaultLimit));
+  const offset = Math.max(0, Math.floor(opts.offset ?? 0) || 0);
+  return { limit, offset };
+}
+
 export function listAudit(
   db: Database.Database,
   ticketId?: string,
+  page: PageOptions = {},
 ): AuditRow[] {
+  const { limit, offset } = normalizePage(page, 1000, 10000);
   if (ticketId) {
     return db
-      .prepare('SELECT * FROM auditoria WHERE ticket_id = ? ORDER BY created_at ASC, id ASC')
-      .all(ticketId) as AuditRow[];
+      .prepare(
+        'SELECT * FROM auditoria WHERE ticket_id = ? ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?',
+      )
+      .all(ticketId, limit, offset) as AuditRow[];
   }
   return db
-    .prepare('SELECT * FROM auditoria ORDER BY created_at ASC, id ASC')
-    .all() as AuditRow[];
+    .prepare('SELECT * FROM auditoria ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?')
+    .all(limit, offset) as AuditRow[];
 }
 
 /** Exporta o registro de auditoria como CSV (só metadados — seguro para exportar). */
 export function auditToCsv(rows: AuditRow[]): string {
-  const esc = (v: string): string =>
-    /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const esc = (v: string): string => {
+    // Anti-fórmula de planilha: célula começando com = + - @ (ou tab/CR
+    // antes deles) ganha apóstrofo e vira texto, nunca fórmula.
+    const safe = /^[\t\r ]*[=+\-@]/.test(v) ? `'${v}` : v;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
   const lines = ['id,ticket_id,evento,meta,created_at'];
   for (const r of rows) {
     lines.push(

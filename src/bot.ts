@@ -12,7 +12,9 @@
  */
 import type Database from 'better-sqlite3';
 import { appendAudit } from './audit.js';
-import { contactHash } from './db.js';
+import { contactHash, contactHashForDb } from './db.js';
+import { isValidCpf, parseDob } from './intents.js';
+import { RateLimiter } from './rateLimit.js';
 import { newSession, stepFlow, type FlowSession } from './flow.js';
 import { enqueueOutbox, processOutbox } from './outbox.js';
 import { createTicket, setTicketStatus, setWebhookResult } from './tickets.js';
@@ -26,6 +28,10 @@ export interface BotConfig {
   /** Para testes: backoff curto no repasse. */
   webhookBackoffMs?: number[];
   fetchImpl?: typeof fetch;
+  /** TTL de inatividade da sessão do fluxo (padrão: 15 min). */
+  sessionTtlMs?: number;
+  /** Máximo de mensagens por contato por minuto (padrão: 20). */
+  maxMessagesPerMinute?: number;
 }
 
 export interface BotDeps {
@@ -46,37 +52,93 @@ function slaDatePt(iso: string): string {
   return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
-export class BotService {
-  private readonly sessions = new Map<string, FlowSession>();
+const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_MAX_MESSAGES_PER_MINUTE = 20;
 
-  constructor(private readonly deps: BotDeps) {}
+interface SessionEntry {
+  session: FlowSession;
+  lastActivityAt: number;
+}
+
+export class BotService {
+  private readonly sessions = new Map<string, SessionEntry>();
+  private readonly contactLimiter: RateLimiter;
+
+  constructor(private readonly deps: BotDeps) {
+    this.contactLimiter = new RateLimiter(
+      deps.config.maxMessagesPerMinute ?? DEFAULT_MAX_MESSAGES_PER_MINUTE,
+      60_000,
+    );
+  }
 
   /** Quantas conversas estão no meio do fluxo (só para observabilidade). */
   get activeSessions(): number {
+    this.pruneExpired(Date.now());
     return this.sessions.size;
   }
 
   async start(): Promise<void> {
-    this.deps.provider.onMessage((jid, text) => this.handleInbound(jid, text));
+    this.deps.provider.onMessage((jid, text, messageId) =>
+      this.handleInbound(jid, text, messageId),
+    );
     await this.deps.provider.start();
   }
 
   async stop(): Promise<void> {
+    // Sessões (com CPF/DOB em memória) morrem junto com o processo.
+    this.sessions.clear();
     await this.deps.provider.stop();
   }
 
-  /** Processa uma mensagem que chegou do titular. */
-  async handleInbound(contactJid: string, rawText: string): Promise<void> {
-    const { db, provider } = this.deps;
-    const key = contactHash(contactJid);
-    let session = this.sessions.get(key);
-    if (!session) {
-      session = newSession(contactJid);
-      this.sessions.set(key, session);
+  /** Expira sessões paradas além do TTL — CPF/DOB não ficam retidos. */
+  private pruneExpired(nowMs: number): void {
+    const ttl = this.deps.config.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
+    for (const [key, entry] of this.sessions) {
+      if (nowMs - entry.lastActivityAt > ttl) {
+        entry.session.dado1Cpf = null;
+        entry.session.dado2DobIso = null;
+        this.sessions.delete(key);
+      }
     }
+  }
 
+  /** Processa uma mensagem que chegou do titular. */
+  async handleInbound(
+    contactJid: string,
+    rawText: string,
+    messageId?: string,
+    now = new Date(),
+  ): Promise<void> {
+    const { db, provider } = this.deps;
+    // Só conversa individual: grupo/broadcast nunca conduz pedido LGPD
+    // (defesa em profundidade — o provedor Baileys também filtra).
+    if (!contactJid.endsWith('@s.whatsapp.net')) return;
+    const key = contactHashForDb(db, contactJid);
+    // Rate limit por contato: acima do teto, descarta em silêncio
+    // (responder geraria mais tráfego/outbox para o abusador).
+    if (this.contactLimiter.check(key, now.getTime()) > 0) return;
+    // Dedupe por messageId: redelivery do provedor não duplica ticket.
+    if (messageId) {
+      const dedupeKey = contactHash(`${key}:${messageId}`);
+      const inserted = db
+        .prepare(
+          'INSERT OR IGNORE INTO inbound_messages (dedupe_key, created_at) VALUES (?, ?)',
+        )
+        .run(dedupeKey, now.toISOString());
+      if (inserted.changes === 0) return;
+    }
+    this.pruneExpired(now.getTime());
+    let entry = this.sessions.get(key);
+    if (!entry) {
+      entry = { session: newSession(contactJid), lastActivityAt: now.getTime() };
+      this.sessions.set(key, entry);
+    }
+    entry.lastActivityAt = now.getTime();
+    const session = entry.session;
+
+    const stateBefore = session.state;
     const isConfirmationStep =
-      session.state === 'awaiting_cpf' || session.state === 'awaiting_dob';
+      stateBefore === 'awaiting_cpf' || stateBefore === 'awaiting_dob';
     const result = stepFlow(session, rawText);
 
     if (result.cancelled || session.state === 'done') {
@@ -105,11 +167,18 @@ export class BotService {
       enqueueOutbox(db, contactJid, reply, null);
     }
     await processOutbox(db, provider);
-    // Registra a mensagem recebida — sem o texto quando era dado de confirmação.
-    if (!isConfirmationStep) {
+    // Registra a mensagem recebida SÓ em ticket ainda aberto do próprio
+    // contato — nunca em ticket encerrado, nunca dado de confirmação
+    // (nem CPF/DOB digitado espontaneamente fora do passo certo), e não
+    // duplica o detalhe de correção (gravado na criação do ticket).
+    const looksLikeConfirmationData =
+      isValidCpf(rawText) || parseDob(rawText.trim()) !== null;
+    if (!isConfirmationStep && stateBefore !== 'awaiting_correction' && !looksLikeConfirmationData) {
       const openTicket = db
         .prepare(
-          `SELECT id FROM tickets WHERE contato_hash = ? ORDER BY created_at DESC LIMIT 1`,
+          `SELECT id FROM tickets
+           WHERE contato_hash = ? AND status <> 'encerrado'
+           ORDER BY created_at DESC LIMIT 1`,
         )
         .get(key) as { id: string } | undefined;
       if (openTicket) {
@@ -159,7 +228,7 @@ export class BotService {
     const payload: WebhookPayload = {
       ticket_id: ticket.id,
       tipo: completed.intent,
-      contato_hash: contactHash(session.contactJid),
+      contato_hash: contactHashForDb(db, session.contactJid),
       dados_confirmacao: {
         cpf: completed.dado1Cpf,
         data_nascimento: completed.dado2DobIso,

@@ -14,12 +14,13 @@ RUN npm run build && npm prune --omit=dev
 FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-# Atualiza os pacotes Debian (correções de segurança) e remove o npm da
-# imagem final: o npm não é usado em runtime (só `node dist/server.js`),
-# e as dependências embutidas dele (tar, cross-spawn, glob...) acumulavam
-# 35 achados HIGH/CRITICAL no Trivy sem nenhuma utilidade no container.
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
-  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack
+# Remove o npm da imagem final: o npm não é usado em runtime (só
+# `node dist/server.js`), e as dependências embutidas dele (tar,
+# cross-spawn, glob...) acumulavam achados HIGH/CRITICAL no Trivy sem
+# nenhuma utilidade no container. Sem `apt-get upgrade` (build
+# não-reprodutível): correções do Debian entram ao atualizar a imagem
+# base pinada por digest.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack
 RUN groupadd -r app && useradd -r -g app app \
   && mkdir -p /app/data && chown -R app:app /app
 USER app

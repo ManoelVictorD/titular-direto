@@ -6,7 +6,12 @@
  * - `cloud` — API oficial da Meta, esqueleto na v1 (ver docs/whatsapp-evolucao.md).
  * - `mock` — em memória, para testes e demonstração.
  */
-export type MessageHandler = (fromJid: string, text: string) => Promise<void> | void;
+/** messageId (quando o provedor fornece) permite dedupe de redelivery. */
+export type MessageHandler = (
+  fromJid: string,
+  text: string,
+  messageId?: string,
+) => Promise<void> | void;
 
 export interface WhatsAppProvider {
   readonly name: string;

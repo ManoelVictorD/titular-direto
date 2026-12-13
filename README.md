@@ -93,7 +93,9 @@ painel. Os testes automatizados usam esse provedor.
 - [x] Painel manual para empresas sem sistema (responder/encerrar no painel)
 - [x] Webhook de retorno: a empresa responde via API e o titular é avisado
 - [x] Auditoria append-only só com metadados (verificada por teste automatizado)
-- [x] Retenção de 30 dias: textos de mensagem apagados automaticamente
+- [x] Retenção de 30 dias: textos de mensagem e outbox apagados, contato de ticket encerrado anonimizado
+- [x] Webhook de retorno anti-replay (idempotência persistida + envelope timestamp/nonce) e ticket encerrado nunca ressuscita
+- [x] Defaults seguros: painel só no loopback, cookie Secure, rotação de senha trocando `ADMIN_PASSWORD` e reiniciando (revoga sessões)
 - [x] Fila de envio persistida (outbox) — a resposta nunca se perde
 - [x] Painel com senha Argon2, sessão com expiração, CSRF e rate limit
 - [x] Provedor de WhatsApp com abstração (Baileys v1 + esqueleto da Cloud API)

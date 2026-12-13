@@ -17,17 +17,29 @@
  */
 import makeWASocket, {
   DisconnectReason,
-  fetchLatestBaileysVersion,
   useMultiFileAuthState,
   type WASocket,
 } from '@whiskeysockets/baileys';
 import type { MessageHandler, WhatsAppProvider } from './provider.js';
+
+/** Só conversa individual conduz pedido LGPD — grupo/broadcast, nunca. */
+export function isIndividualJid(jid: string | null | undefined): boolean {
+  return typeof jid === 'string' && jid.endsWith('@s.whatsapp.net');
+}
+
+/** Backoff de reconexão com teto: 5s, 10s, 20s, 40s, 60s, 60s… */
+export function nextReconnectDelayMs(attempt: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.max(0, attempt));
+}
 
 export class BaileysProvider implements WhatsAppProvider {
   readonly name = 'baileys';
   private sock: WASocket | null = null;
   private handler: MessageHandler | null = null;
   private readonly authDir: string;
+  private stopped = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
 
   constructor(authDir = './data/auth') {
     this.authDir = authDir;
@@ -38,10 +50,12 @@ export class BaileysProvider implements WhatsAppProvider {
   }
 
   async start(): Promise<void> {
-    const { version } = await fetchLatestBaileysVersion();
+    this.stopped = false;
+    // Sem fetchLatestBaileysVersion(): a versão do protocolo é a da lib
+    // PINADA no package.json — nada de versão buscada em runtime.
     const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+    if (this.stopped) return;
     const sock = makeWASocket({
-      version,
       auth: state,
       printQRInTerminal: true,
       browser: ['titular-direto', 'Chrome', '1.0.0'],
@@ -56,14 +70,21 @@ export class BaileysProvider implements WhatsAppProvider {
           lastDisconnect?.error as { output?: { statusCode?: number } } | undefined
         )?.output?.statusCode;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
+        const delay = nextReconnectDelayMs(this.reconnectAttempts);
         console.log(
-          `[baileys] conexão fechada (status ${statusCode}). ${loggedOut ? 'Sessão encerrada — apague ./data/auth e escaneie o QR novamente.' : 'Tentando reconectar em 5 s…'}`,
+          `[baileys] conexão fechada (status ${statusCode}). ${loggedOut ? 'Sessão encerrada — apague ./data/auth e escaneie o QR novamente.' : `Tentando reconectar em ${Math.round(delay / 1000)} s…`}`,
         );
-        if (!loggedOut) {
-          setTimeout(() => void this.start(), 5000);
+        if (!loggedOut && !this.stopped) {
+          this.reconnectAttempts += 1;
+          this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (!this.stopped) void this.start();
+          }, delay);
+          this.reconnectTimer.unref?.();
         }
       }
       if (connection === 'open') {
+        this.reconnectAttempts = 0;
         console.log('[baileys] conectado ao WhatsApp.');
       }
     });
@@ -72,7 +93,9 @@ export class BaileysProvider implements WhatsAppProvider {
       for (const msg of messages) {
         if (!msg.message || msg.key.fromMe) continue;
         const jid = msg.key.remoteJid;
-        if (!jid || jid === 'status@broadcast') continue;
+        // Só @s.whatsapp.net: @g.us (grupo), broadcast e newsletter fora —
+        // pedido LGPD em grupo exporia CPF/DOB aos participantes.
+        if (!jid || !isIndividualJid(jid)) continue;
         const text =
           msg.message.conversation ??
           msg.message.extendedTextMessage?.text ??
@@ -80,7 +103,7 @@ export class BaileysProvider implements WhatsAppProvider {
           '';
         if (!text.trim()) continue;
         try {
-          await this.handler?.(jid, text);
+          await this.handler?.(jid, text, msg.key.id ?? undefined);
         } catch (err) {
           // Nunca derrubar o socket por causa de uma mensagem.
           console.error('[baileys] erro ao processar mensagem (só metadados):', {
@@ -93,11 +116,20 @@ export class BaileysProvider implements WhatsAppProvider {
   }
 
   async send(toJid: string, text: string): Promise<void> {
+    if (!isIndividualJid(toJid)) {
+      throw new Error('Destino recusado: só conversa individual (@s.whatsapp.net)');
+    }
     if (!this.sock) throw new Error('Baileys não conectado — chame start() primeiro');
     await this.sock.sendMessage(toJid, { text });
   }
 
   async stop(): Promise<void> {
+    // stop() cancela a reconexão agendada: nada ressuscita após shutdown.
+    this.stopped = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.sock?.end(undefined);
     this.sock = null;
   }

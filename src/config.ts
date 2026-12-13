@@ -8,7 +8,7 @@ import { z } from 'zod';
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    HOST: z.string().min(1).default('0.0.0.0'),
+    HOST: z.string().min(1).default('127.0.0.1'),
     DATABASE_PATH: z.string().min(1).default('./data/titular-direto.db'),
     ADMIN_USERNAME: z.string().min(1).default('admin'),
     ADMIN_PASSWORD: z.string().min(12, 'ADMIN_PASSWORD deve ter ao menos 12 caracteres').optional(),
@@ -19,7 +19,7 @@ const envSchema = z
     SLA_ALERT_DAYS: z.coerce.number().int().min(1).max(14).default(3),
     RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(8),
-    SESSION_COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+    SESSION_COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   })
   .superRefine((env, ctx) => {
     if (env.WEBHOOK_URL && !env.WEBHOOK_SECRET) {
@@ -35,12 +35,20 @@ const envSchema = z
       // vale para localhost em desenvolvimento. O .url() do Zod já rejeita
       // URLs inválidas antes de chegar aqui.
       const u = new URL(env.WEBHOOK_URL);
-      const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
-      if (u.protocol === 'http:' && !local) {
+      const local =
+        u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1' || u.hostname === '[::1]';
+      if (u.username || u.password) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'WEBHOOK_URL não pode conter usuário/senha embutidos na URL.',
+          path: ['WEBHOOK_URL'],
+        });
+      }
+      if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) {
         ctx.addIssue({
           code: 'custom',
           message:
-            'WEBHOOK_URL deve usar HTTPS — CPF e data de nascimento trafegariam em claro (http:// só é permitido para localhost em desenvolvimento).',
+            'WEBHOOK_URL deve usar HTTPS (allowlist de esquema) — CPF e data de nascimento trafegariam em claro (http:// só é permitido para localhost em desenvolvimento; outros esquemas são recusados).',
           path: ['WEBHOOK_URL'],
         });
       }
@@ -60,4 +68,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const cfg = parsed.data;
   if (cfg.WEBHOOK_URL === '') cfg.WEBHOOK_URL = undefined;
   return cfg;
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+/** Avisos de exposição para logar na subida (defaults seguros, desvio explícito avisa). */
+export function configWarnings(cfg: AppConfig): string[] {
+  const warnings: string[] = [];
+  if (!LOOPBACK_HOSTS.has(cfg.HOST)) {
+    warnings.push(
+      `HOST=${cfg.HOST} expõe o painel além do loopback — garanta TLS/reverse-proxy e firewall; o padrão seguro é 127.0.0.1.`,
+    );
+  }
+  if (!cfg.SESSION_COOKIE_SECURE) {
+    warnings.push(
+      'SESSION_COOKIE_SECURE=false: cookie de sessão sem Secure (só aceitável em HTTP local de desenvolvimento); o padrão seguro é true.',
+    );
+  }
+  return warnings;
 }

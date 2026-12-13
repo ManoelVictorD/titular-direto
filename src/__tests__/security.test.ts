@@ -154,8 +154,21 @@ describe('cookie de sessão (B1)', () => {
     db.close();
   });
 
-  it('por padrão o cookie não tem Secure (HTTP local)', async () => {
+  it('por padrão o cookie TEM Secure (default seguro, auditoria 13/12)', async () => {
     const { db, app } = await testApp();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { username: 'admin', password: 'senha-forte-de-teste' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['set-cookie'] ?? '')).toContain('Secure');
+    await app.close();
+    db.close();
+  });
+
+  it('SESSION_COOKIE_SECURE=false explícito remove o Secure (HTTP local)', async () => {
+    const { db, app } = await testApp({ SESSION_COOKIE_SECURE: 'false' });
     const res = await app.inject({
       method: 'POST',
       url: '/v1/auth/login',

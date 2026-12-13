@@ -1,0 +1,19 @@
+# Nunca entram no contexto/cache de build: segredos, dados e artefatos.
+.git
+.github
+node_modules
+dist
+web/dist
+coverage
+data
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.log
+logs
+docs
+fuzz
+.DS_Store

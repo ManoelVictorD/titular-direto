@@ -44,33 +44,57 @@ export interface ProcessOutboxResult {
 }
 
 /** Envia tudo que está vencido na fila. Retorna o resumo do que aconteceu. */
+const CLAIM_STALE_MS = 5 * 60 * 1000;
+
+/**
+ * Envia tudo que está vencido na fila. CLAIM ATÔMICO: cada linha é
+ * reivindicada com UPDATE ... WHERE status='pending' antes do envio —
+ * chamadores concorrentes (timer, respond, webhook, bot) nunca enviam a
+ * mesma mensagem duas vezes; quem perde o claim pula a linha. Claim
+ * órfão (processo caiu no meio do envio) volta a 'pending' após 5 min.
+ */
 export async function processOutbox(
   db: Database.Database,
   provider: WhatsAppProvider,
   now = new Date(),
 ): Promise<ProcessOutboxResult> {
+  const staleBefore = new Date(now.getTime() - CLAIM_STALE_MS).toISOString();
+  db.prepare(
+    `UPDATE outbox SET status = 'pending', claimed_at = NULL
+     WHERE status = 'sending' AND (claimed_at IS NULL OR claimed_at < ?)`,
+  ).run(staleBefore);
   const rows = pendingOutbox(db, now);
   let sent = 0;
   let failed = 0;
   for (const row of rows) {
+    const claim = db
+      .prepare(
+        `UPDATE outbox SET status = 'sending', claimed_at = ?
+         WHERE id = ? AND status = 'pending'`,
+      )
+      .run(now.toISOString(), row.id);
+    if (claim.changes === 0) continue; // outro chamador já reivindicou
     try {
       await provider.send(row.to_jid, row.texto);
-      db.prepare(`UPDATE outbox SET status = 'sent', attempts = attempts + 1 WHERE id = ?`).run(
-        row.id,
-      );
+      db.prepare(
+        `UPDATE outbox SET status = 'sent', attempts = attempts + 1, claimed_at = NULL
+         WHERE id = ? AND status = 'sending'`,
+      ).run(row.id);
       sent += 1;
     } catch {
       const attempts = row.attempts + 1;
       if (attempts >= MAX_OUTBOX_ATTEMPTS) {
         db.prepare(
-          `UPDATE outbox SET status = 'failed', attempts = ? WHERE id = ?`,
+          `UPDATE outbox SET status = 'failed', attempts = ?, claimed_at = NULL
+           WHERE id = ? AND status = 'sending'`,
         ).run(attempts, row.id);
         failed += 1;
       } else {
         const delay = RETRY_BACKOFF_MS[Math.min(attempts - 1, RETRY_BACKOFF_MS.length - 1)];
         const next = new Date(now.getTime() + delay).toISOString();
         db.prepare(
-          `UPDATE outbox SET attempts = ?, next_attempt_at = ? WHERE id = ?`,
+          `UPDATE outbox SET status = 'pending', attempts = ?, next_attempt_at = ?, claimed_at = NULL
+           WHERE id = ? AND status = 'sending'`,
         ).run(attempts, next, row.id);
       }
     }

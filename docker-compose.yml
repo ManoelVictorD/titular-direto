@@ -7,8 +7,22 @@ services:
       - .env
     environment:
       DATABASE_PATH: /app/data/titular-direto.db
+      # Dentro do container escuta em todas as interfaces; quem limita
+      # o acesso é a porta publicada SÓ no loopback do host (abaixo).
+      HOST: 0.0.0.0
     ports:
-      - "3000:3000"
+      # Painel só no loopback do host — nunca em todas as interfaces.
+      # Para acesso remoto, use reverse-proxy com TLS na frente.
+      - "127.0.0.1:3000:3000"
     volumes:
       # Banco SQLite + sessão do WhatsApp (Baileys) vivem aqui. Nunca commite.
       - ./data:/app/data
+    # Hardening: FS raiz somente leitura (só /app/data e /tmp graváveis),
+    # sem capabilities e sem escalada de privilégio.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

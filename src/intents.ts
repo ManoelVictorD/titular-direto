@@ -28,43 +28,31 @@ export function normalize(text: string): string {
 
 const KEYWORDS: Array<{ intent: Intent; phrases: string[] }> = [
   {
-    intent: 'cancelar',
+    intent: 'oposicao',
     phrases: [
-      'cancelar',
-      'cancela',
-      'desistir',
-      'desisto',
-      'parar',
-      'para tudo',
-      'nao quero mais',
-      'esquecer',
-    ],
-  },
-  {
-    intent: 'saudacao',
-    phrases: [
-      'oi',
-      'ola',
-      'bom dia',
-      'boa tarde',
-      'boa noite',
-      'hey',
-      'hello',
-      'tudo bem',
-    ],
-  },
-  {
-    intent: 'ajuda',
-    phrases: [
-      'ajuda',
-      'socorro',
-      'como funciona',
-      'o que voce faz',
-      'o que vc faz',
-      'menu',
-      'opcoes',
-      'nao entendi',
-      'nao entende',
+      'nao quero receber',
+      'parar de receber',
+      'parem de me mandar',
+      'revogar',
+      'revogacao',
+      'revogar meu consentimento',
+      'retirar meu consentimento',
+      'retirar consentimento',
+      'oposicao',
+      'me oponho',
+      'nao autorizo',
+      'nao consinto',
+      'cancelar consentimento',
+      'cancelar o consentimento',
+      'cancelar meu consentimento',
+      'pare de me mandar',
+      'parem de me enviar',
+      'nao me mande mais',
+      'nao quero mais receber',
+      'descadastrar',
+      'sair da lista',
+      'remover da lista',
+      'retirar da lista',
     ],
   },
   {
@@ -94,6 +82,9 @@ const KEYWORDS: Array<{ intent: Intent; phrases: string[] }> = [
       'excluir minha conta',
       'apagar meu cadastro',
       'esqueca meus dados',
+      'cancelar minha conta',
+      'cancelar meu cadastro',
+      'encerrar minha conta',
     ],
   },
   {
@@ -119,24 +110,6 @@ const KEYWORDS: Array<{ intent: Intent; phrases: string[] }> = [
       'mudar meu nome',
       'mudar meu endereco',
       'meu nome esta errado',
-    ],
-  },
-  {
-    intent: 'oposicao',
-    phrases: [
-      'nao quero receber',
-      'parar de receber',
-      'parem de me mandar',
-      'revogar',
-      'revogacao',
-      'revogar meu consentimento',
-      'retirar meu consentimento',
-      'retirar consentimento',
-      'oposicao',
-      'me oponho',
-      'nao autorizo',
-      'nao consinto',
-      'cancelar consentimento',
     ],
   },
   {
@@ -168,17 +141,80 @@ const KEYWORDS: Array<{ intent: Intent; phrases: string[] }> = [
       'direito de acesso',
     ],
   },
+  {
+    intent: 'ajuda',
+    phrases: [
+      'ajuda',
+      'socorro',
+      'como funciona',
+      'o que voce faz',
+      'o que vc faz',
+      'menu',
+      'opcoes',
+      'nao entendi',
+      'nao entende',
+    ],
+  },
+  {
+    intent: 'saudacao',
+    phrases: [
+      'oi',
+      'ola',
+      'bom dia',
+      'boa tarde',
+      'boa noite',
+      'hey',
+      'hello',
+      'tudo bem',
+    ],
+  },
+  {
+    intent: 'cancelar',
+    phrases: [
+      'cancelar',
+      'cancela',
+      'desistir',
+      'desisto',
+      'parar',
+      'para tudo',
+      'nao quero mais',
+      'esquecer',
+    ],
+  },
 ];
 
-/** Detecta a intenção de uma mensagem. Ordem importa: cancelar/ajuda antes dos tipos. */
+/**
+ * Negação de um pedido ("não quero apagar meus dados", "nunca exclua",
+ * "não quero cancelar"): NUNCA inverte para o pedido negado. A oposição
+ * ("não quero receber", "não autorizo") é detectada ANTES desta regra,
+ * porque nela a negação É o pedido.
+ */
+const NEGATED_REQUEST =
+  /\b(nao|nunca|jamais)\s+(quero|preciso|desejo|pretendo|vou|pode|podem)?\s*(apagar|apague|apaga|excluir|exclua|eliminar|elimine|remover|remova|deletar|delete|corrigir|corrija|acessar|acesse|ver|baixar|consultar|cancelar|cancela|revogar|revoque|encerrar)\b/;
+
+/**
+ * Detecta a intenção de uma mensagem. Ordem importa:
+ * oposição/eliminação/correção/acesso (frases específicas) ANTES de
+ * cancelar genérico — "cancelar consentimento" é oposição e "parar de
+ * receber" é oposição, não cancelamento do fluxo. Pedido negado vira
+ * 'desconhecido' (o bot pergunta o tipo, nunca chuta o inverso).
+ */
 export function detectIntent(rawText: string): Intent {
   const text = normalize(rawText);
   if (!text) return 'desconhecido';
   const padded = ` ${text} `;
-  for (const { intent, phrases } of KEYWORDS) {
-    for (const phrase of phrases) {
-      if (padded.includes(` ${phrase} `) || text === phrase) return intent;
-    }
+  const matches = (intent: Intent): boolean => {
+    const entry = KEYWORDS.find((k) => k.intent === intent);
+    return (
+      entry?.phrases.some((phrase) => padded.includes(` ${phrase} `) || text === phrase) ??
+      false
+    );
+  };
+  if (matches('oposicao')) return 'oposicao';
+  if (NEGATED_REQUEST.test(text)) return 'desconhecido';
+  for (const { intent } of KEYWORDS) {
+    if (intent === 'oposicao') continue;
+    if (matches(intent)) return intent;
   }
   // "meus dados" sozinho, sem verbo claro, é acesso — o pedido mais comum.
   if (padded.includes(' meus dados ')) return 'acesso';

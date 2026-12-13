@@ -9,6 +9,7 @@
  * todas as respostas, CORS ausente por decisão (same-origin). Nenhuma rota
  * expõe o número do titular em claro (só máscara/hash).
  */
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -27,12 +28,12 @@ import {
   type SessionInfo,
 } from './auth.js';
 import { BotService } from './bot.js';
-import { loadConfig, type AppConfig } from './config.js';
+import { configWarnings, loadConfig, type AppConfig } from './config.js';
 import { maskContact, openDatabase, type TicketRow } from './db.js';
 import { enqueueOutbox, processOutbox } from './outbox.js';
 import { runRetention } from './retention.js';
 import { getTicket, listTickets, setTicketStatus, ticketToPublic } from './tickets.js';
-import { verifyWebhookSignature } from './webhook.js';
+import { verifyWebhookEnvelope, verifyWebhookSignature } from './webhook.js';
 import { RateLimiter } from './rateLimit.js';
 import { registerSecurityHeaders } from './securityHeaders.js';
 import { BaileysProvider } from './whatsapp/baileys.js';
@@ -164,7 +165,40 @@ export function createApp(deps: AppDeps): FastifyInstance {
 
   const requireCsrf = (req: FastifyRequest, session: SessionInfo): boolean => {
     const header = req.headers['x-csrf-token'];
-    return typeof header === 'string' && header === session.csrfToken;
+    if (typeof header !== 'string') return false;
+    const a = Buffer.from(header);
+    const b = Buffer.from(session.csrfToken);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+
+  /**
+   * CSRF de login/logout (pré-sessão / encerramento): requisição
+   * cross-site é recusada por Origin/Sec-Fetch-Site quando presentes.
+   * Cliente sem esses headers (curl/teste) não é bloqueado por aqui —
+   * o logout com sessão exige ainda o token CSRF da sessão.
+   */
+  const isCrossSite = (req: FastifyRequest): boolean => {
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (typeof fetchSite === 'string' && fetchSite === 'cross-site') return true;
+    const origin = req.headers.origin;
+    if (typeof origin === 'string' && origin) {
+      try {
+        return new URL(origin).host !== (req.headers.host ?? '');
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const parsePage = (req: FastifyRequest): { limit?: number; offset?: number } => {
+    const q = req.query as { limit?: string; offset?: string };
+    const limit = q.limit !== undefined ? Number(q.limit) : undefined;
+    const offset = q.offset !== undefined ? Number(q.offset) : undefined;
+    return {
+      limit: limit !== undefined && Number.isFinite(limit) ? limit : undefined,
+      offset: offset !== undefined && Number.isFinite(offset) ? offset : undefined,
+    };
   };
 
   app.get('/health', async () => ({
@@ -176,6 +210,9 @@ export function createApp(deps: AppDeps): FastifyInstance {
 
   // ---- Autenticação -------------------------------------------------------
   app.post('/v1/auth/login', async (req, reply) => {
+    if (isCrossSite(req)) {
+      return reply.code(403).send({ error: 'Requisição cross-site recusada (CSRF).' });
+    }
     const ip = req.ip ?? 'desconhecido';
     if (loginLimiter.isBlocked(ip)) {
       return reply
@@ -216,6 +253,14 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
 
   app.post('/v1/auth/logout', async (req, reply) => {
+    if (isCrossSite(req)) {
+      return reply.code(403).send({ error: 'Requisição cross-site recusada (CSRF).' });
+    }
+    const session = await requireAuth(req);
+    // Com sessão ativa, logout exige o token CSRF dela (anti logout-CSRF).
+    if (session && !requireCsrf(req, session)) {
+      return reply.code(403).send({ error: 'Token CSRF inválido.' });
+    }
     const token = parseCookies(req).get(SESSION_COOKIE);
     if (token) deleteSession(db, token);
     const secureFlag = config.SESSION_COOKIE_SECURE ? '; Secure' : '';
@@ -262,7 +307,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (status && !allowed.includes(status)) {
       return reply.code(400).send({ error: 'Status inválido.' });
     }
-    const rows = listTickets(db, status);
+    const rows = listTickets(db, status, parsePage(req));
     return rows.map((t) => ticketToPublic(t, new Date(), config.SLA_ALERT_DAYS));
   });
 
@@ -276,10 +321,10 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     const mensagens = db
       .prepare(
-        'SELECT id, direcao, texto, created_at FROM mensagens WHERE ticket_id = ? ORDER BY created_at ASC, id ASC',
+        'SELECT id, direcao, texto, created_at FROM mensagens WHERE ticket_id = ? ORDER BY created_at ASC, id ASC LIMIT 500',
       )
       .all(id);
-    const auditoria = listAudit(db, id);
+    const auditoria = listAudit(db, id, { limit: 500 });
     return {
       ...ticketToPublic(ticket, new Date(), config.SLA_ALERT_DAYS),
       contato_mascarado: maskContact(ticket.contato_jid),
@@ -301,6 +346,11 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     if (ticket.status === 'encerrado') {
       return reply.code(409).send({ error: 'Ticket encerrado — não é possível responder.' });
+    }
+    if (!ticket.contato_jid) {
+      return reply
+        .code(409)
+        .send({ error: 'Contato removido pela retenção — não é possível responder.' });
     }
     const parsed = respondSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -337,7 +387,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.get('/v1/admin/auditoria.csv', async (req, reply) => {
     const session = await requireAuth(req);
     if (!session) return reply.code(401).send({ error: 'Não autenticado.' });
-    const csv = auditToCsv(listAudit(db));
+    const csv = auditToCsv(listAudit(db, undefined, parsePage(req)));
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
       .header('content-disposition', 'attachment; filename="auditoria.csv"')
@@ -362,13 +412,20 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     const rawBody = (req as unknown as { rawBody?: string }).rawBody ?? '';
     const signature = req.headers['x-titular-signature'];
-    if (
-      !verifyWebhookSignature(
-        config.WEBHOOK_SECRET,
-        rawBody,
-        typeof signature === 'string' ? signature : undefined,
-      )
-    ) {
+    const sig = typeof signature === 'string' ? signature : undefined;
+    const timestampHeader = req.headers['x-titular-timestamp'];
+    const nonceHeader = req.headers['x-titular-nonce'];
+    const timestamp = typeof timestampHeader === 'string' ? timestampHeader : undefined;
+    const nonce = typeof nonceHeader === 'string' ? nonceHeader : undefined;
+    // Anti-replay: com timestamp+nonce, a assinatura cobre o envelope
+    // (timestamp.nonce.corpo) e a janela é de 5 min; sem envelope, vale a
+    // assinatura legada do corpo — nos dois casos a chave de
+    // idempotência é PERSISTIDA e o replay não gera efeito de novo.
+    const envelopeMode = timestamp !== undefined || nonce !== undefined;
+    const signatureOk = envelopeMode
+      ? verifyWebhookEnvelope(config.WEBHOOK_SECRET, timestamp, nonce, rawBody, sig)
+      : verifyWebhookSignature(config.WEBHOOK_SECRET, rawBody, sig);
+    if (!signatureOk) {
       return reply.code(401).send({ error: 'Assinatura inválida.' });
     }
     const parsed = webhookInSchema.safeParse(req.body);
@@ -377,6 +434,30 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     const ticket = getTicket(db, parsed.data.ticket_id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
+    // Chave derivada só de material ASSINADO (nonce do envelope ou
+    // assinatura+corpo): header não assinado não contorna o dedupe.
+    const idempotencyKey = createHash('sha256')
+      .update(envelopeMode ? `env:${nonce}:${sig}` : `leg:${sig}:${rawBody}`)
+      .digest('hex');
+    const already = db
+      .prepare('SELECT idempotency_key FROM webhook_events WHERE idempotency_key = ?')
+      .get(idempotencyKey);
+    if (already) return { ok: true, duplicate: true };
+    if (ticket.status === 'encerrado') {
+      // Ticket encerrado não ressuscita por webhook.
+      return reply.code(409).send({ error: 'Ticket encerrado — resposta recusada.' });
+    }
+    if (!ticket.contato_jid) {
+      return reply
+        .code(409)
+        .send({ error: 'Contato removido pela retenção — resposta recusada.' });
+    }
+    const claim = db
+      .prepare(
+        'INSERT OR IGNORE INTO webhook_events (idempotency_key, ticket_id, created_at) VALUES (?, ?, ?)',
+      )
+      .run(idempotencyKey, ticket.id, new Date().toISOString());
+    if (claim.changes === 0) return { ok: true, duplicate: true };
     const text =
       `Resposta ao seu pedido (protocolo ${ticket.id}):\n\n${parsed.data.mensagem}`;
     enqueueOutbox(db, ticket.contato_jid, text, ticket.id);
@@ -399,7 +480,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   );
   try {
     readFileSync(path.join(webDist, 'index.html'));
-    app.register(fastifyStatic, { root: webDist, prefix: '/' });
+    app.register(fastifyStatic, { root: webDist, prefix: '/', dotfiles: 'deny' });
     app.get('/', async (_req, reply) => reply.sendFile('index.html'));
   } catch {
     app.get('/', async () => ({
@@ -425,8 +506,16 @@ export function buildProvider(config: AppConfig): WhatsAppProvider {
 
 export async function startServer(): Promise<void> {
   const config = loadConfig();
+  for (const warning of configWarnings(config)) {
+    console.warn(`[titular-direto] AVISO: ${warning}`);
+  }
   const db = openDatabase(config.DATABASE_PATH);
-  await ensureAdmin(db, config.ADMIN_USERNAME, config.ADMIN_PASSWORD);
+  const adminResult = await ensureAdmin(db, config.ADMIN_USERNAME, config.ADMIN_PASSWORD);
+  if (adminResult.rotated) {
+    console.log(
+      '[titular-direto] ADMIN_PASSWORD mudou: senha do admin rotacionada e sessões anteriores revogadas.',
+    );
+  }
   const provider = buildProvider(config);
   const bot = new BotService({
     db,

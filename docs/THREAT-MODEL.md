@@ -191,8 +191,8 @@ conclusão, então um redelivery não duplica ticket (reinicia o fluxo).
   `src/__tests__/adversarial.test.ts` (32 vetores) +
   `docs/TESTE-ADVERSARIO.md`, executada localmente. Achado corrigido
   na mesma passada: JSON malformado devolvia 500 (agora 400). Residual
-  documentado: replay do webhook (HMAC sem nonce/timestamp) — ver o
-  documento.
+  replay do webhook corrigido em 13/12/2026 (idempotência persistida +
+  envelope timestamp/nonce) — ver o documento.
 - **A26 (plano de incidente):** `docs/INCIDENT-RESPONSE.md` criado.
 - **A25 (SBOM):** já presente — o job `docker` do CI gera SBOM CycloneDX
   com Trivy e publica o artefato `sbom-titular-direto`; verificado, sem

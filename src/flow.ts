@@ -73,9 +73,9 @@ const ASK_CPF =
 const ASK_DOB =
   'Agora me informe a sua data de nascimento (DD/MM/AAAA).';
 const ASK_TYPE =
-  'Você quer acessar, corrigir ou apagar seus dados? Responda com uma das três opções — por exemplo, "quero meus dados".';
+  'Você quer acessar, corrigir ou apagar seus dados, ou se opor ao tratamento (por exemplo, parar de receber mensagens)? Responda com a opção — por exemplo, "quero meus dados".';
 const GREETING =
-  'Olá! 👋 Aqui é o canal de pedidos do titular (LGPD). Por aqui você pode pedir acesso, correção ou eliminação dos seus dados pessoais. É gratuito e a resposta vem em até 15 dias.\n\n' +
+  'Olá! 👋 Aqui é o canal de pedidos do titular (LGPD). Por aqui você pode pedir acesso, correção, eliminação ou oposição ao tratamento dos seus dados pessoais. É gratuito e a resposta vem em até 15 dias.\n\n' +
   ASK_TYPE;
 const FALLBACK =
   'Não consegui entender o seu pedido. ' + ASK_TYPE;
@@ -147,7 +147,7 @@ export function stepFlow(session: FlowSession, rawText: string): FlowResult {
         session.state = 'awaiting_cpf';
         return {
           replies: [
-            `Certo — pedido de ${TYPE_LABEL[intent]}. ✅\n\n${ASK_CPF}`,
+            `Certo — pedido de ${TYPE_LABEL[intent]}. ✅ Se não for isso, responda "cancelar" e me diga o pedido certo.\n\n${ASK_CPF}`,
           ],
           completed: null,
           cancelled: false,
@@ -167,7 +167,7 @@ export function stepFlow(session: FlowSession, rawText: string): FlowResult {
         session.state = 'awaiting_cpf';
         return {
           replies: [
-            `Certo — pedido de ${TYPE_LABEL[intent]}. ✅\n\n${ASK_CPF}`,
+            `Certo — pedido de ${TYPE_LABEL[intent]}. ✅ Se não for isso, responda "cancelar" e me diga o pedido certo.\n\n${ASK_CPF}`,
           ],
           completed: null,
           cancelled: false,

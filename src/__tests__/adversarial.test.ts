@@ -283,17 +283,19 @@ describe('webhook-in — assinatura, replay e injeção', () => {
     db.close();
   });
 
-  it('replay do mesmo payload assinado é aceito de novo (sem nonce/timestamp) — DOCUMENTADO', async () => {
-    const { db, app } = await testApp();
+  it('replay do mesmo payload assinado NÃO gera efeito de novo (idempotência persistida, 13/12)', async () => {
+    const { db, app, provider } = await testApp();
     const ticket = await makeTicket(db);
     const body = JSON.stringify({ ticket_id: ticket.id, mensagem: 'Resposta da empresa.' });
     const sig = sign(WEBHOOK_SECRET, body);
     const headers = { 'x-titular-signature': sig, 'content-type': 'application/json' };
     expect((await app.inject({ method: 'POST', url: '/v1/webhook-in', headers, payload: body })).statusCode).toBe(200);
-    // Replay: o HMAC continua válido — o servidor não tem como distinguir.
-    // O efeito é re-enviar a mesma mensagem ao titular (outbox).
+    // Replay: HMAC válido, mas a chave de idempotência persistida
+    // reconhece o duplicado — sem nova mensagem ao titular.
     const replay = await app.inject({ method: 'POST', url: '/v1/webhook-in', headers, payload: body });
     expect(replay.statusCode).toBe(200);
+    expect(replay.json()).toMatchObject({ ok: true, duplicate: true });
+    expect(provider.sent).toHaveLength(1);
     await app.close();
     db.close();
   });

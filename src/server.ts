@@ -576,7 +576,7 @@ export async function startServer(): Promise<void> {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   startServer().catch((err) => {
-    console.error('[titular-direto] falha ao subir:', err instanceof Error ? err.message : err);
+    console.error('[titular-direto] falha ao subir:', err instanceof Error ? err.name : 'erro desconhecido');
     process.exit(1);
   });
 }

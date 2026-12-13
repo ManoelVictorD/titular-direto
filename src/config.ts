@@ -77,7 +77,7 @@ export function configWarnings(cfg: AppConfig): string[] {
   const warnings: string[] = [];
   if (!LOOPBACK_HOSTS.has(cfg.HOST)) {
     warnings.push(
-      `HOST=${cfg.HOST} expõe o painel além do loopback — garanta TLS/reverse-proxy e firewall; o padrão seguro é 127.0.0.1.`,
+      'HOST expõe o painel além do loopback — garanta TLS/reverse-proxy e firewall; o padrão seguro é 127.0.0.1.',
     );
   }
   if (!cfg.SESSION_COOKIE_SECURE) {

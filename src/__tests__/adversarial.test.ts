@@ -65,6 +65,20 @@ function sign(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 }
 
+// Envelope obrigatório (auditoria integral 13/12): timestamp+nonce
+// assinados junto com o corpo; nonce único por chamada.
+let nonceSeq = 0;
+function envelopeHeaders(secret: string, body: string): Record<string, string> {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const nonce = `nonce-teste-${++nonceSeq}`;
+  return {
+    'x-titular-timestamp': ts,
+    'x-titular-nonce': nonce,
+    'x-titular-signature': sign(secret, `${ts}.${nonce}.${body}`),
+    'content-type': 'application/json',
+  };
+}
+
 describe('sessão — bypass e expiração', () => {
   it('sessão expirada não vale (validateSession apaga e devolve null)', async () => {
     const { db, app } = await testApp();
@@ -242,7 +256,7 @@ describe('webhook-in — assinatura, replay e injeção', () => {
     const body = JSON.stringify({ ticket_id: ticket.id, mensagem: 'Seus dados foram apagados.' });
     const ok = await app.inject({
       method: 'POST', url: '/v1/webhook-in',
-      headers: { 'x-titular-signature': sign(WEBHOOK_SECRET, body), 'content-type': 'application/json' },
+      headers: envelopeHeaders(WEBHOOK_SECRET, body),
       payload: body,
     });
     expect(ok.statusCode).toBe(200);
@@ -250,14 +264,14 @@ describe('webhook-in — assinatura, replay e injeção', () => {
     // Mesmo corpo, assinatura de outro segredo → 401.
     const wrongSecret = await app.inject({
       method: 'POST', url: '/v1/webhook-in',
-      headers: { 'x-titular-signature': sign('outro-segredo', body), 'content-type': 'application/json' },
+      headers: envelopeHeaders('outro-segredo', body),
       payload: body,
     });
     expect(wrongSecret.statusCode).toBe(401);
     // Corpo adulterado após assinar → 401.
     const tampered = await app.inject({
       method: 'POST', url: '/v1/webhook-in',
-      headers: { 'x-titular-signature': sign(WEBHOOK_SECRET, body), 'content-type': 'application/json' },
+      headers: envelopeHeaders(WEBHOOK_SECRET, body),
       payload: JSON.stringify({ ticket_id: ticket.id, mensagem: 'Texto trocado pelo atacante.' }),
     });
     expect(tampered.statusCode).toBe(401);
@@ -274,8 +288,9 @@ describe('webhook-in — assinatura, replay e injeção', () => {
       'sha256=',
       undefined,
     ]) {
-      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      const headers: Record<string, string> = envelopeHeaders(WEBHOOK_SECRET, body);
       if (sig !== undefined) headers['x-titular-signature'] = sig;
+      else delete headers['x-titular-signature'];
       const res = await app.inject({ method: 'POST', url: '/v1/webhook-in', headers, payload: body });
       expect(res.statusCode).toBe(401);
     }
@@ -287,8 +302,7 @@ describe('webhook-in — assinatura, replay e injeção', () => {
     const { db, app, provider } = await testApp();
     const ticket = await makeTicket(db);
     const body = JSON.stringify({ ticket_id: ticket.id, mensagem: 'Resposta da empresa.' });
-    const sig = sign(WEBHOOK_SECRET, body);
-    const headers = { 'x-titular-signature': sig, 'content-type': 'application/json' };
+    const headers = envelopeHeaders(WEBHOOK_SECRET, body);
     expect((await app.inject({ method: 'POST', url: '/v1/webhook-in', headers, payload: body })).statusCode).toBe(200);
     // Replay: HMAC válido, mas a chave de idempotência persistida
     // reconhece o duplicado — sem nova mensagem ao titular.
@@ -306,7 +320,7 @@ describe('webhook-in — assinatura, replay e injeção', () => {
       const body = JSON.stringify({ ticket_id: ticketId, mensagem: 'ok' });
       const res = await app.inject({
         method: 'POST', url: '/v1/webhook-in',
-        headers: { 'x-titular-signature': sign(WEBHOOK_SECRET, body), 'content-type': 'application/json' },
+        headers: envelopeHeaders(WEBHOOK_SECRET, body),
         payload: body,
       });
       expect(res.statusCode).toBe(404);
@@ -326,7 +340,7 @@ describe('webhook-in — assinatura, replay e injeção', () => {
       const body = JSON.stringify(payload);
       const res = await app.inject({
         method: 'POST', url: '/v1/webhook-in',
-        headers: { 'x-titular-signature': sign(WEBHOOK_SECRET, body), 'content-type': 'application/json' },
+        headers: envelopeHeaders(WEBHOOK_SECRET, body),
         payload: body,
       });
       expect(res.statusCode).toBe(400);
@@ -346,7 +360,7 @@ describe('webhook-in — assinatura, replay e injeção', () => {
       const body = JSON.stringify({ ticket_id: 'TD-00000000', mensagem: 'ok' });
       const res = await appNoSecret.inject({
         method: 'POST', url: '/v1/webhook-in',
-        headers: { 'x-titular-signature': sign(WEBHOOK_SECRET, body), 'content-type': 'application/json' },
+        headers: envelopeHeaders(WEBHOOK_SECRET, body),
         payload: body,
       });
       expect(res.statusCode).toBe(503);

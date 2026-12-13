@@ -144,7 +144,7 @@ describe('API do painel (auth, CSRF, tickets)', () => {
       WEBHOOK_URL: 'https://empresa.exemplo/webhook',
       WEBHOOK_SECRET: 'segredo-de-teste-16',
     });
-    const { signWebhook } = await import('../webhook.js');
+    const { signWebhookEnvelope } = await import('../webhook.js');
     const t = createTicket(db, { tipo: 'acesso', contatoJid: '5511999999999@s.whatsapp.net' });
     const body = JSON.stringify({ ticket_id: t.id, mensagem: 'Pedido atendido.' });
     // Sem assinatura → 401, mesmo com o segredo configurado.
@@ -157,7 +157,7 @@ describe('API do painel (auth, CSRF, tickets)', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/webhook-in',
-      headers: { 'x-titular-signature': signWebhook('segredo-de-teste-16', body) },
+      headers: (() => { const ts = String(Math.floor(Date.now() / 1000)); return { 'x-titular-timestamp': ts, 'x-titular-nonce': 'nonce-server-1', 'x-titular-signature': signWebhookEnvelope('segredo-de-teste-16', ts, 'nonce-server-1', body) }; })(),
       payload: JSON.parse(body),
     });
     expect(res.statusCode).toBe(200);

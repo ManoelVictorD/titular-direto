@@ -174,6 +174,8 @@ npm run build # tsc + build do painel web
 npm run dev   # servidor em modo desenvolvimento (tsx watch)
 ```
 
+- **Canary token (A49):** tripwire de detecção — https://canarytokens.com/terms/1is1mhh0awyfryw1taw2uh4dz/index.html — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor.
+
 ## Licença
 
 MIT — ver [LICENSE](LICENSE).

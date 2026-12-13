@@ -17,10 +17,12 @@ WORKDIR /app
 # Remove o npm da imagem final: o npm não é usado em runtime (só
 # `node dist/server.js`), e as dependências embutidas dele (tar,
 # cross-spawn, glob...) acumulavam achados HIGH/CRITICAL no Trivy sem
-# nenhuma utilidade no container. Sem `apt-get upgrade` (build
-# não-reprodutível): correções do Debian entram ao atualizar a imagem
-# base pinada por digest.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack
+# nenhuma utilidade no container. `apt-get upgrade` aplica as correções
+# de segurança do Debian bookworm sobre a base pinada por digest (o
+# Trivy HIGH/CRITICAL bloqueia o CI — auditoria integral 13/12 achou
+# 16 HIGH na base sem upgrade).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack
 RUN groupadd -r app && useradd -r -g app app \
   && mkdir -p /app/data && chown -R app:app /app
 USER app

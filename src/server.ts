@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import rateLimit from '@fastify/rate-limit';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { appendAudit, auditToCsv, listAudit } from './audit.js';
@@ -33,7 +34,7 @@ import { maskContact, openDatabase, type TicketRow } from './db.js';
 import { enqueueOutbox, processOutbox } from './outbox.js';
 import { runRetention } from './retention.js';
 import { getTicket, listTickets, setTicketStatus, ticketToPublic } from './tickets.js';
-import { verifyWebhookEnvelope, verifyWebhookSignature } from './webhook.js';
+import { verifyWebhookEnvelope } from './webhook.js';
 import { RateLimiter } from './rateLimit.js';
 import { registerSecurityHeaders } from './securityHeaders.js';
 import { BaileysProvider } from './whatsapp/baileys.js';
@@ -121,6 +122,15 @@ export function createApp(deps: AppDeps): FastifyInstance {
   const webhookLimiter = new RateLimiter(60, 60_000);
 
   registerSecurityHeaders(app);
+  // Rate-limit global (plugin oficial): teto por IP em toda rota; os
+  // limitadores manuais abaixo aplicam tetos mais estritos por superfície
+  // (login progressivo, webhook 60/min, API 200/min).
+  void app.register(rateLimit, {
+    global: true,
+    max: 300,
+    timeWindow: '1 minute',
+    allowList: (req) => req.url === '/health',
+  });
 
   // --- Rate limit geral (antes da autenticação) ------------------------------
   app.addHook('onRequest', async (request, reply) => {
@@ -417,14 +427,14 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const nonceHeader = req.headers['x-titular-nonce'];
     const timestamp = typeof timestampHeader === 'string' ? timestampHeader : undefined;
     const nonce = typeof nonceHeader === 'string' ? nonceHeader : undefined;
-    // Anti-replay: com timestamp+nonce, a assinatura cobre o envelope
-    // (timestamp.nonce.corpo) e a janela é de 5 min; sem envelope, vale a
-    // assinatura legada do corpo — nos dois casos a chave de
-    // idempotência é PERSISTIDA e o replay não gera efeito de novo.
-    const envelopeMode = timestamp !== undefined || nonce !== undefined;
-    const signatureOk = envelopeMode
-      ? verifyWebhookEnvelope(config.WEBHOOK_SECRET, timestamp, nonce, rawBody, sig)
-      : verifyWebhookSignature(config.WEBHOOK_SECRET, rawBody, sig);
+    // Anti-replay: o envelope (timestamp+nonce) é OBRIGATÓRIO — a
+    // assinatura cobre timestamp.nonce.corpo com janela de 5 min e a
+    // chave de idempotência é PERSISTIDA. O modo legado (só corpo) foi
+    // removido na auditoria integral 13/12: quem chamava escolhia o
+    // modo omitindo headers (CodeQL js/user-controlled-bypass).
+    const signatureOk = verifyWebhookEnvelope(
+      config.WEBHOOK_SECRET, timestamp, nonce, rawBody, sig,
+    );
     if (!signatureOk) {
       return reply.code(401).send({ error: 'Assinatura inválida.' });
     }
@@ -437,7 +447,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     // Chave derivada só de material ASSINADO (nonce do envelope ou
     // assinatura+corpo): header não assinado não contorna o dedupe.
     const idempotencyKey = createHash('sha256')
-      .update(envelopeMode ? `env:${nonce}:${sig}` : `leg:${sig}:${rawBody}`)
+      .update(`env:${nonce}:${sig}`)
       .digest('hex');
     const already = db
       .prepare('SELECT idempotency_key FROM webhook_events WHERE idempotency_key = ?')
@@ -529,9 +539,11 @@ export async function startServer(): Promise<void> {
   const app = createApp({ db, config, provider, bot });
 
   await app.listen({ host: config.HOST, port: config.PORT });
-  console.log(`[titular-direto] painel em http://${config.HOST}:${config.PORT}`);
+  console.log('[titular-direto] painel no ar (host/porta conforme HOST/PORT).');
   console.log(
-    `[titular-direto] provedor WhatsApp: ${provider.name} | webhook da empresa: ${config.WEBHOOK_URL ? 'configurado' : 'NÃO configurado (tickets ficam aguardando_empresa)'}`,
+    config.WEBHOOK_URL
+      ? '[titular-direto] webhook da empresa configurado.'
+      : '[titular-direto] webhook da empresa NÃO configurado (tickets ficam aguardando_empresa).',
   );
   await bot.start();
 

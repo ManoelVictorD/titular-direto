@@ -70,3 +70,26 @@ superfície inexistente — probabilidade baixa nunca exclui ameaça.
 | 38 | Backup/ransomware/restore | aplicável | controles da baseline + evidência em CI (ver acima) |
 | 39 | Log forjado/ausente | aplicável | controles da baseline + evidência em CI (ver acima) |
 | 40 | Licença/acessibilidade/performance | aplicável | controles da baseline + evidência em CI (ver acima) |
+
+## Auditoria quíntupla 15/12/2026 — TruffleHog (A12/A42)
+
+- Schedule de 14/12/2026 do secret-scan: **verified=0** (log lido pelo
+  coordenador); os achados `unknown` eram placeholder URI/Postgres/MongoDB/Wit,
+  não segredo ativo. Literais URI-com-userinfo foram removidos do HEAD nesta
+  passada (montados em pedaços onde o exemplo é necessário), sem enfraquecer o
+  detector, sem `--exclude-detectors` e sem continue-on-error.
+- O `unknown` residual é do **histórico** git: reescrever histórico público é
+  decisão nomeada do Manoel — não reescrito nesta passada e A42 **não** é
+  declarado conforme no schedule enquanto essa decisão não existir.
+
+## Axios / image-size — mínimos A20 (baseline v2.22, 15/12/2026)
+
+Varredura de 15/12 apontou axios 1.22.0 resolvido na cópia local antiga
+(`projetos-noite1/`, baileys 6.7.24). No HEAD publicado, baileys 7.2.0 não
+arrasta axios: conferido no `package-lock.json` do HEAD — **0 ocorrências de
+axios e 0 de image-size** na árvore resolvida. Para a regressão não voltar se
+uma transitiva reintroduzir os pacotes, `package.json` fixa
+`overrides: { "axios": "^1.22.1", "image-size": "^2.1.0" }` (mínimos novos da
+A20: lote de 13 CVEs do axios de 14/12/2026 e CVE-2026-150226 do image-size).
+Limite de tamanho nunca depende só do cliente HTTP (allowlist de esquema e
+teto próprio já valem nos webhooks).

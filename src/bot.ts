@@ -12,6 +12,7 @@
  */
 import type Database from 'better-sqlite3';
 import { appendAudit } from './audit.js';
+import { encryptField } from './atRest.js';
 import { contactHash, contactHashForDb } from './db.js';
 import { isValidCpf, parseDob } from './intents.js';
 import { RateLimiter } from './rateLimit.js';
@@ -158,7 +159,7 @@ export class BotService {
       enqueueOutbox(db, contactJid, confirmation, ticket.id);
       db.prepare(
         `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'out', ?, ?)`,
-      ).run(ticket.id, confirmation, new Date().toISOString());
+      ).run(ticket.id, encryptField(confirmation), new Date().toISOString());
       await processOutbox(db, provider);
       return;
     }
@@ -184,7 +185,7 @@ export class BotService {
       if (openTicket) {
         db.prepare(
           `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'in', ?, ?)`,
-        ).run(openTicket.id, rawText.slice(0, 1000), new Date().toISOString());
+        ).run(openTicket.id, encryptField(rawText.slice(0, 1000)), new Date().toISOString());
       }
     }
   }
@@ -212,7 +213,7 @@ export class BotService {
     if (completed.correctionDetail) {
       db.prepare(
         `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'in', ?, ?)`,
-      ).run(ticket.id, completed.correctionDetail.slice(0, 1000), new Date().toISOString());
+      ).run(ticket.id, encryptField(completed.correctionDetail.slice(0, 1000)), new Date().toISOString());
     }
 
     if (!config.webhookUrl || !config.webhookSecret) {

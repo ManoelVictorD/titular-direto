@@ -93,3 +93,20 @@ uma transitiva reintroduzir os pacotes, `package.json` fixa
 A20: lote de 13 CVEs do axios de 14/12/2026 e CVE-2026-150226 do image-size).
 Limite de tamanho nunca depende só do cliente HTTP (allowlist de esquema e
 teto próprio já valem nos webhooks).
+
+
+## Elevação 16/12/2026 — cifra em repouso e Baileys
+
+- **SQLite**: com `DATA_ENCRYPTION_KEY` (32 bytes base64/hex, fora do
+  banco), `contato_jid`, texto de mensagens e outbox são cifrados por
+  campo com AES-256-GCM (`src/atRest.ts`); legado em claro é migrado
+  na abertura; leitura cifrada sem chave falha fechada. Limite
+  honesto: metadados seguem em claro no arquivo (não é SQLCipher) —
+  permissão 0600/0700 e disco cifrado do host continuam necessários.
+  Sem chave, a subida avisa em voz alta (nunca silêncio).
+- **Baileys (não-oficial)**: risco de banimento e quebra de protocolo
+  assumido e avisado na subida; número dedicado, volume baixo/humano,
+  sessão em `./data/auth` com 0700/0600, só conversa individual
+  (`@s.whatsapp.net`). Caminho oficial: Cloud API
+  (docs/whatsapp-evolucao.md). Forks de Baileys são proibidos
+  (baseline A36) — só `@whiskeysockets/baileys` pinado exato.

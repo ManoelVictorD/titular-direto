@@ -20,6 +20,8 @@ import makeWASocket, {
   useMultiFileAuthState,
   type WASocket,
 } from '@whiskeysockets/baileys';
+import { chmodSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import type { MessageHandler, WhatsAppProvider } from './provider.js';
 
 /** Só conversa individual conduz pedido LGPD — grupo/broadcast, nunca. */
@@ -53,7 +55,14 @@ export class BaileysProvider implements WhatsAppProvider {
     this.stopped = false;
     // Sem fetchLatestBaileysVersion(): a versão do protocolo é a da lib
     // PINADA no package.json — nada de versão buscada em runtime.
+    // Sessão Baileys = credencial do número: diretório 0700 e arquivos
+    // 0600 (best-effort POSIX), nunca no repositório (elevação 16/12).
+    try {
+      mkdirSync(this.authDir, { recursive: true, mode: 0o700 });
+      chmodSync(this.authDir, 0o700);
+    } catch { /* FS sem permissões POSIX */ }
     const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+    this.tightenAuthPermissions();
     if (this.stopped) return;
     const sock = makeWASocket({
       auth: state,
@@ -62,7 +71,10 @@ export class BaileysProvider implements WhatsAppProvider {
     });
     this.sock = sock;
 
-    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('creds.update', async () => {
+      await saveCreds();
+      this.tightenAuthPermissions();
+    });
     sock.ev.on('connection.update', (update) => {
       const { connection, lastDisconnect } = update;
       if (connection === 'close') {
@@ -113,6 +125,15 @@ export class BaileysProvider implements WhatsAppProvider {
         }
       }
     });
+  }
+
+  private tightenAuthPermissions(): void {
+    try {
+      if (!existsSync(this.authDir)) return;
+      for (const nome of readdirSync(this.authDir)) {
+        try { chmodSync(path.join(this.authDir, nome), 0o600); } catch { /* best-effort */ }
+      }
+    } catch { /* best-effort */ }
   }
 
   async send(toJid: string, text: string): Promise<void> {

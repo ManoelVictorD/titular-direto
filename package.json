@@ -17,8 +17,11 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "4.14.1",
     "eslint": "^9.28.0",
     "fast-check": "^4.11.0",
+    "playwright-core": "1.55.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.0",
@@ -40,7 +43,10 @@
     "lint": "eslint src web/src",
     "start": "node dist/server.js",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test:coverage": "vitest run --coverage",
+    "mutation": "node scripts/mutation-check.mjs",
+    "a11y-check": "node scripts/a11y-check.mjs"
   },
   "type": "module",
   "version": "1.0.0",

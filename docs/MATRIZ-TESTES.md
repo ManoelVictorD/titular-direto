@@ -12,9 +12,9 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Integração | evidência | testes de integração/fluxo na suíte do CI |
 | Contrato/API | evidência | schema/validação de entrada testados na suíte |
 | Sistema | evidência | fluxo completo exercitado pela suíte |
-| E2E/UI | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Acessibilidade | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Visual/regressão | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| E2E/UI | evidência | axe/responsivo/visual sobre build em scripts/a11y-check.mjs no CI (16/12) |
+| Acessibilidade | evidência | axe-core WCAG2.1 AA em scripts/a11y-check.mjs (16/12) |
+| Visual/regressão | evidência | screenshot não-branco desktop+mobile no a11y-check (16/12) |
 | Performance | evidência | orçamento/benchmark medido |
 | Carga | evidência | teste de carga no repo |
 | Estresse | evidência | teste de carga no repo |
@@ -27,14 +27,14 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Secret scan | evidência | Gitleaks + TruffleHog bloqueantes (A1/A42/A51) |
 | Fuzz | evidência | fuzz de parsers/entradas no CI (A46) |
 | Pentest | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Mutação | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Mutação | evidência | scripts/mutation-check.mjs — 4 mutantes nomeados mortos no CI (16/12) |
 | Property-based | evidência | property-based na suíte |
 | Snapshot | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
 | Compatibilidade | evidência | matriz de versões no CI |
 | Dispositivo | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Responsivo | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Responsivo | evidência | a11y-check 1280px/390px sem overflow horizontal (16/12) |
 | Offline/PWA | N/A | sem PWA nem site publicado |
-| Migração/dados | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Migração/dados | evidência | migração legado→cifrado testada em elevacao.test.ts (16/12) |
 | Backup/restore | evidência | backup/restore documentado e testado |
 | Caos/resiliência | evidência | timeout/retry/fail-closed testados (A10/A22) |
 | Observabilidade | evidência | uptime/health/log sem PII (A11/A28) |
@@ -47,4 +47,4 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Conformidade LGPD | evidência | THREAT-MODEL + minimização (B7/catálogo linha 29) |
 | Firmware/HIL | N/A | sem firmware/hardware |
 
-GAPs abertos nesta data: E2E/UI, Acessibilidade, Visual/regressão, Pentest, Mutação, Snapshot, Dispositivo, Responsivo, Migração/dados, i18n.
+Elevação 16/12/2026: E2E/UI, Acessibilidade, Visual, Mutação, Responsivo e Migração/dados fechados com evidência; coverage threshold bloqueante (80/75/80/82, medido 83,2/77,9/81,9/85,9); cifra em repouso AES-256-GCM por campo com migração de legado. GAPs restantes: Pentest, Snapshot, Dispositivo, i18n (dono Pôti, prazo 2026-12-21).

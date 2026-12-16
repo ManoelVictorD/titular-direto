@@ -9,6 +9,7 @@
 import type Database from 'better-sqlite3';
 import type { OutboxRow } from './db.js';
 import type { WhatsAppProvider } from './whatsapp/provider.js';
+import { decryptField, encryptField } from './atRest.js';
 
 export const MAX_OUTBOX_ATTEMPTS = 5;
 const RETRY_BACKOFF_MS = [5_000, 30_000, 120_000, 300_000];
@@ -25,16 +26,20 @@ export function enqueueOutbox(
       `INSERT INTO outbox (ticket_id, to_jid, texto, status, attempts, next_attempt_at, created_at)
        VALUES (?, ?, ?, 'pending', 0, ?, ?)`,
     )
-    .run(ticketId, toJid, texto, now.toISOString(), now.toISOString());
+    .run(ticketId, encryptField(toJid), encryptField(texto), now.toISOString(), now.toISOString());
   return Number(info.lastInsertRowid);
 }
 
 export function pendingOutbox(db: Database.Database, now = new Date()): OutboxRow[] {
-  return db
+  return (db
     .prepare(
       `SELECT * FROM outbox WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY created_at ASC`,
     )
-    .all(now.toISOString()) as OutboxRow[];
+    .all(now.toISOString()) as OutboxRow[]).map((r) => ({
+    ...r,
+    to_jid: decryptField(r.to_jid),
+    texto: decryptField(r.texto),
+  }));
 }
 
 export interface ProcessOutboxResult {

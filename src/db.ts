@@ -2,6 +2,14 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import {
+  atRestEnabled,
+  configureAtRestKey,
+  decryptField,
+  encryptField,
+  isEncrypted,
+  parseEncryptionKey,
+} from './atRest.js';
 
 export type TicketType = 'acesso' | 'correcao' | 'eliminacao' | 'oposicao';
 export type TicketStatus =
@@ -104,7 +112,7 @@ export function contactHashForDb(db: Database.Database, jid: string): string {
         .prepare("SELECT id, contato_jid FROM tickets WHERE contato_jid <> ''")
         .all() as Array<{ id: string; contato_jid: string }>;
       const update = db.prepare('UPDATE tickets SET contato_hash = ? WHERE id = ?');
-      for (const t of legacy) update.run(contactHash(t.contato_jid, salt), t.id);
+      for (const t of legacy) update.run(contactHash(decryptField(t.contato_jid), salt), t.id);
     }
     contactSaltCache.set(db, salt);
   }
@@ -119,7 +127,8 @@ export function maskContact(jid: string): string {
   return `+${digits.slice(0, 2) || '??'} ••• ••• ••${tail}`;
 }
 
-export function openDatabase(dbPath: string): Database.Database {
+export function openDatabase(dbPath: string, encryptionKey?: string): Database.Database {
+  configureAtRestKey(parseEncryptionKey(encryptionKey));
   if (dbPath !== ':memory:') {
     // Diretório de dados só do dono (0700): o banco guarda contato_jid.
     mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true, mode: 0o700 });
@@ -212,6 +221,7 @@ export function openDatabase(dbPath: string): Database.Database {
     );
   `);
   migrateOutbox(db);
+  migrateAtRest(db);
   if (dbPath !== ':memory:') {
     // Banco (e WAL/SHM) só do dono: 0600. Best-effort em FS sem POSIX.
     for (const suffix of ['', '-wal', '-shm']) {
@@ -258,4 +268,28 @@ function migrateOutbox(db: Database.Database): void {
     ALTER TABLE outbox_new RENAME TO outbox;
     CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox(status, next_attempt_at);
   `);
+}
+
+/**
+ * Migração cifra-em-repouso (16/12): com chave configurada, linhas
+ * legadas em claro de tickets/mensagens/outbox são cifradas na
+ * abertura. Idempotente; sem chave, não toca em nada.
+ */
+function migrateAtRest(db: Database.Database): void {
+  if (!atRestEnabled()) return;
+  const cifrar = (tabela: string, coluna: string, idColuna: string) => {
+    const rows = db
+      .prepare(`SELECT ${idColuna} AS id, ${coluna} AS valor FROM ${tabela} WHERE ${coluna} IS NOT NULL AND ${coluna} <> ''`)
+      .all() as Array<{ id: string | number; valor: string }>;
+    const update = db.prepare(`UPDATE ${tabela} SET ${coluna} = ? WHERE ${idColuna} = ?`);
+    for (const row of rows) {
+      if (!isEncrypted(row.valor)) update.run(encryptField(row.valor), row.id);
+    }
+  };
+  db.transaction(() => {
+    cifrar('tickets', 'contato_jid', 'id');
+    cifrar('mensagens', 'texto', 'id');
+    cifrar('outbox', 'to_jid', 'id');
+    cifrar('outbox', 'texto', 'id');
+  })();
 }

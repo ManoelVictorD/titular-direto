@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { contactHashForDb, type TicketRow, type TicketStatus, type TicketType } from './db.js';
 import { normalizePage, type PageOptions } from './audit.js';
+import { decryptField, encryptField } from './atRest.js';
 
 export const SLA_DAYS_DEFAULT = 15;
 
@@ -76,7 +77,7 @@ export function createTicket(
       webhook_attempts: 0,
     };
     try {
-      insert.run(row);
+      insert.run({ ...row, contato_jid: encryptField(row.contato_jid) });
       return row;
     } catch (err) {
       const code = (err as { code?: string }).code ?? '';
@@ -88,8 +89,15 @@ export function createTicket(
   throw new Error('Não foi possível gerar um protocolo único para o ticket.');
 }
 
+function decryptTicket(row: TicketRow | undefined): TicketRow | undefined {
+  if (row) row.contato_jid = decryptField(row.contato_jid);
+  return row;
+}
+
 export function getTicket(db: Database.Database, id: string): TicketRow | undefined {
-  return db.prepare('SELECT * FROM tickets WHERE id = ?').get(id) as TicketRow | undefined;
+  return decryptTicket(
+    db.prepare('SELECT * FROM tickets WHERE id = ?').get(id) as TicketRow | undefined,
+  );
 }
 
 export function listTickets(
@@ -99,15 +107,15 @@ export function listTickets(
 ): TicketRow[] {
   const { limit, offset } = normalizePage(page, 200, 500);
   if (status) {
-    return db
+    return (db
       .prepare(
         'SELECT * FROM tickets WHERE status = ? ORDER BY sla_deadline ASC LIMIT ? OFFSET ?',
       )
-      .all(status, limit, offset) as TicketRow[];
+      .all(status, limit, offset) as TicketRow[]).map((r) => decryptTicket(r)!);
   }
-  return db
+  return (db
     .prepare('SELECT * FROM tickets ORDER BY created_at DESC LIMIT ? OFFSET ?')
-    .all(limit, offset) as TicketRow[];
+    .all(limit, offset) as TicketRow[]).map((r) => decryptTicket(r)!);
 }
 
 export function setTicketStatus(

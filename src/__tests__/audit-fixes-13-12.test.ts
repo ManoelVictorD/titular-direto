@@ -296,13 +296,18 @@ describe('item 6 — webhook de saída: redirect e allowlist de esquema', () => 
 });
 
 describe('item 7 — auth: timing, rotação, defaults seguros', () => {
-  it('defaults: HOST loopback, cookie Secure, sem avisos', () => {
+  it('defaults: HOST loopback, cookie Secure; avisos só dos riscos nomeados', () => {
     const cfg = loadConfig({});
     expect(cfg.HOST).toBe('127.0.0.1');
     expect(cfg.SESSION_COOKIE_SECURE).toBe(true);
-    expect(configWarnings(cfg)).toEqual([]);
+    // Elevação 16/12: sem DATA_ENCRYPTION_KEY e com Baileys (não-oficial)
+    // os defaults AVISAM — silêncio seria falsa sensação de segurança.
+    const avisos = configWarnings(cfg);
+    expect(avisos).toHaveLength(2);
+    expect(avisos.join(' ')).toMatch(/DATA_ENCRYPTION_KEY/);
+    expect(avisos.join(' ')).toMatch(/NÃO OFICIAL/);
     const exposed = loadConfig({ HOST: '0.0.0.0', SESSION_COOKIE_SECURE: 'false' });
-    expect(configWarnings(exposed)).toHaveLength(2);
+    expect(configWarnings(exposed)).toHaveLength(4);
   });
 
   it('usuário inexistente retorna false (dummy hash) e rotação revoga sessões', async () => {

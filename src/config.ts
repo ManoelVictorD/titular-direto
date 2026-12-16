@@ -10,6 +10,10 @@ const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     HOST: z.string().min(1).default('127.0.0.1'),
     DATABASE_PATH: z.string().min(1).default('./data/titular-direto.db'),
+    // Cifra em repouso por campo (AES-256-GCM): 32 bytes base64/hex,
+    // fora do banco. Sem ela, dado pessoal fica em claro no SQLite
+    // (só permissão 0600) e a subida avisa — elevação 16/12.
+    DATA_ENCRYPTION_KEY: z.string().optional().or(z.literal('')),
     ADMIN_USERNAME: z.string().min(1).default('admin'),
     ADMIN_PASSWORD: z.string().min(12, 'ADMIN_PASSWORD deve ter ao menos 12 caracteres').optional(),
     WEBHOOK_URL: z.string().url().optional().or(z.literal('')),
@@ -67,6 +71,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const cfg = parsed.data;
   if (cfg.WEBHOOK_URL === '') cfg.WEBHOOK_URL = undefined;
+  if (cfg.DATA_ENCRYPTION_KEY === '') cfg.DATA_ENCRYPTION_KEY = undefined;
+  if (cfg.DATA_ENCRYPTION_KEY) {
+    // Valida formato já na subida (falha fechada, nunca cifra fraca).
+    const raw = cfg.DATA_ENCRYPTION_KEY.trim();
+    const bytes = /^[0-9a-fA-F]{64}$/.test(raw)
+      ? Buffer.from(raw, 'hex').length
+      : Buffer.from(raw, 'base64').length;
+    if (bytes !== 32) {
+      throw new Error(
+        'DATA_ENCRYPTION_KEY inválida: precisa de 32 bytes (base64 ou hex). Gere com: openssl rand -base64 32',
+      );
+    }
+  }
   return cfg;
 }
 
@@ -78,6 +95,16 @@ export function configWarnings(cfg: AppConfig): string[] {
   if (!LOOPBACK_HOSTS.has(cfg.HOST)) {
     warnings.push(
       'HOST expõe o painel além do loopback — garanta TLS/reverse-proxy e firewall; o padrão seguro é 127.0.0.1.',
+    );
+  }
+  if (!cfg.DATA_ENCRYPTION_KEY) {
+    warnings.push(
+      'DATA_ENCRYPTION_KEY não configurada: contato/mensagens/outbox ficam em claro no SQLite (só permissão de arquivo). Configure 32 bytes base64/hex fora do banco para cifra em repouso AES-256-GCM.',
+    );
+  }
+  if (cfg.WHATSAPP_PROVIDER === 'baileys') {
+    warnings.push(
+      'WHATSAPP_PROVIDER=baileys é API NÃO OFICIAL: risco de banimento do número e quebra por mudança de protocolo. Use número dedicado, volume baixo e humano; o caminho oficial é a Cloud API (docs/whatsapp-evolucao.md).',
     );
   }
   if (!cfg.SESSION_COOKIE_SECURE) {

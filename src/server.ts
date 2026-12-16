@@ -19,6 +19,7 @@ import rateLimit from '@fastify/rate-limit';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { appendAudit, auditToCsv, listAudit } from './audit.js';
+import { decryptField, encryptField } from './atRest.js';
 import {
   createSession,
   deleteSession,
@@ -329,11 +330,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (!id) return;
     const ticket = getTicket(db, id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
-    const mensagens = db
-      .prepare(
-        'SELECT id, direcao, texto, created_at FROM mensagens WHERE ticket_id = ? ORDER BY created_at ASC, id ASC LIMIT 500',
-      )
-      .all(id);
+    const mensagens = (
+      db
+        .prepare(
+          'SELECT id, direcao, texto, created_at FROM mensagens WHERE ticket_id = ? ORDER BY created_at ASC, id ASC LIMIT 500',
+        )
+        .all(id) as Array<{ id: number; direcao: string; texto: string | null; created_at: string }>
+    ).map((m) => ({ ...m, texto: decryptField(m.texto) }));
     const auditoria = listAudit(db, id, { limit: 500 });
     return {
       ...ticketToPublic(ticket, new Date(), config.SLA_ALERT_DAYS),
@@ -371,7 +374,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     enqueueOutbox(db, ticket.contato_jid, text, ticket.id);
     db.prepare(
       `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'out', ?, ?)`,
-    ).run(ticket.id, text, new Date().toISOString());
+    ).run(ticket.id, encryptField(text), new Date().toISOString());
     setTicketStatus(db, ticket.id, 'respondido');
     appendAudit(db, ticket.id, 'respondido', { actor: 'admin', channel: 'whatsapp' });
     await processOutbox(db, provider);
@@ -473,7 +476,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     enqueueOutbox(db, ticket.contato_jid, text, ticket.id);
     db.prepare(
       `INSERT INTO mensagens (ticket_id, direcao, texto, created_at) VALUES (?, 'out', ?, ?)`,
-    ).run(ticket.id, text, new Date().toISOString());
+    ).run(ticket.id, encryptField(text), new Date().toISOString());
     setTicketStatus(db, ticket.id, 'respondido');
     appendAudit(db, ticket.id, 'respondido', {
       actor: 'webhook_empresa',
@@ -519,7 +522,7 @@ export async function startServer(): Promise<void> {
   for (const warning of configWarnings(config)) {
     console.warn(`[titular-direto] AVISO: ${warning}`);
   }
-  const db = openDatabase(config.DATABASE_PATH);
+  const db = openDatabase(config.DATABASE_PATH, config.DATA_ENCRYPTION_KEY);
   const adminResult = await ensureAdmin(db, config.ADMIN_USERNAME, config.ADMIN_PASSWORD);
   if (adminResult.rotated) {
     console.log(

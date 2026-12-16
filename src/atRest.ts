@@ -52,7 +52,7 @@ export function encryptField(value: string | null): string | null;
 export function encryptField(value: string | null): string | null {
   if (value === null || value === '' || !activeKey || isEncrypted(value)) return value;
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', activeKey, iv);
+  const cipher = createCipheriv('aes-256-gcm', activeKey, iv, { authTagLength: 16 });
   const ct = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return PREFIX + Buffer.concat([iv, tag, ct]).toString('base64');
@@ -68,10 +68,11 @@ export function decryptField(value: string | null): string | null {
     );
   }
   const raw = Buffer.from(value.slice(PREFIX.length), 'base64');
+  if (raw.length < 28) throw new Error('Campo cifrado truncado — recuso decifrar.');
   const iv = raw.subarray(0, 12);
   const tag = raw.subarray(12, 28);
   const ct = raw.subarray(28);
-  const decipher = createDecipheriv('aes-256-gcm', activeKey, iv);
+  const decipher = createDecipheriv('aes-256-gcm', activeKey, iv, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
 }

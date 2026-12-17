@@ -46,3 +46,21 @@ registrado como evidência de cabeçalho ativo.
 
 AUD-09 decide por último: enquanto o cético independente não verificar,
 este relatório não declara o projeto aprovado em definitivo.
+
+## Verificação cética independente (segundo agente, 2026-12-17)
+
+Independência: este verificador não auditou nem corrigiu este repo nas
+passadas anteriores. Método: tarball do HEAD remoto `4785a870f30bc29f0e5b7faae92bab585786a797`
+baixado e conferido na fonte viva ANTES da leitura deste documento —
+capturas próprias desktop/tablet/mobile olhadas, console/overflow
+medidos, suíte rodada, innerHTML e axe conferidos — e só depois cada
+veredito acima foi confrontado com essa evidência. Folha de contato
+desktop+mobile do lote olhada procurando gêmeo/arquétipo repetido.
+
+Tentativas de refutação e desfecho:
+- AUD-01/02/03: folha de contato olhada — login do canal do cidadão com carta de direitos; parecido em formato com outros logins do lote, mas identidade própria (selo TD, citação de direitos, SLA de 15 dias) e painel lista+detalhe por trás: não é só paleta, refutação de gêmeo não prospera. Capturas próprias do servidor real 1440/768/390: overflowX=0, console 0.
+- AUD-04: axe próprio no login: só landmark/region moderate (best-practice); nenhum serious/critical — veredito se sustenta.
+- AUD-05/06/07: innerHTML zero; suíte 158/158 rodada pelo cético.
+- AUD-08: referências conferem (LGPD arts. 18/19 na frase da interface).
+
+| AUD-09 | PASSA | cético independente: refutações tentadas acima, prosperadas corrigidas e re-verificadas na mesma passada; nenhum PASSA restante sem sustentação na fonte viva |

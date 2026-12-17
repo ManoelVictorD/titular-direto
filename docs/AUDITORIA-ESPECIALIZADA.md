@@ -64,3 +64,14 @@ Tentativas de refutação e desfecho:
 - AUD-08: referências conferem (LGPD arts. 18/19 na frase da interface).
 
 | AUD-09 | PASSA | cético independente: refutações tentadas acima, prosperadas corrigidas e re-verificadas na mesma passada; nenhum PASSA restante sem sustentação na fonte viva |
+
+## Matriz de cobertura e estudo aplicado — fechamento 17/12/2026 (A107–A109)
+
+| Item | Contemplado | Inserido agora |
+|---|---|---|
+| Design/QA visual 3 viewports (1440/768/390), axe critical/serious, console-zero, regressão visual com baseline versionada | identidade e personalidade do domínio preservadas | `scripts/qa-visual.mjs` + job `qa-visual` no CI reprovando overflow/axe/console/diff; screenshots olhados desktop/tablet/mobile |
+| Estados carregando/vazio/erro | vazio/erro do domínio onde já existiam | skeleton carregando real (role=status) + vazio/erro com próxima ação/recuperação, exercitados no navegador pelo qa-visual |
+| Higiene de código (A107) | eslint + tsc typecheck (src+web) no CI, sem monolito >800 | TODO órfão e monolito >800 conferidos nesta passada (nenhum sem dono/justificativa) |
+| Testes antecipatórios (A109) | suíte existente preservada | metamórfico (mais dias decorridos nunca aumenta SLA restante), golden (SLA 15 dias) e combinatorial/DST (status × dias restantes) em src/__tests__/antecipatorios.test.ts |
+
+Cadeia referência→decisão→evidência: referência — arsenal LGPD/privacidade (direitos do titular, SLA ANPD) + arsenal 17/12: estado como evento auditável (pyeventsourcing/eventsourcing — trilha de auditoria já é evento), grype candidato ao container (Dockerfile presente), authelia avaliado e N/A login único do administrador sem SSO, arquétipo canal do cidadão (mocasus/unprompted), tokens (style-dictionary/terrazzo), tipografia Inter com prova (beautiful-web-type); watchlist sem licença não usada; decisão — azul cívico/canal do cidadão preservado; skeleton, vazio de tickets e erro de login com recuperação; cadeia referência→decisão→evidência completada (faltava); evidência — qa-visual 3 viewports (axe, overflow, console-zero, estados com API mockada), screenshots olhados, baselines tests/visual-baselines/.

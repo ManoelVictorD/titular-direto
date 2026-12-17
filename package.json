@@ -21,7 +21,8 @@
     "axe-core": "4.14.1",
     "eslint": "^9.28.0",
     "fast-check": "^4.11.0",
-    "playwright-core": "1.55.0",
+    "playwright-core": "1.65.2",
+    "pngjs": "7.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.0",
@@ -46,7 +47,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test:coverage": "vitest run --coverage",
     "mutation": "node scripts/mutation-check.mjs",
-    "a11y-check": "node scripts/a11y-check.mjs"
+    "a11y-check": "node scripts/a11y-check.mjs",
+    "qa-visual": "node scripts/qa-visual.mjs"
   },
   "type": "module",
   "version": "1.0.0",

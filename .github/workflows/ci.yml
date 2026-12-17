@@ -211,3 +211,38 @@ jobs:
           advanced-security: 'false'
           annotations: 'true'
 
+
+  qa-visual:
+    name: QA visual 3 viewports (axe, visual-regression, console-zero, estados)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Confirmar Chrome pré-instalado no runner
+        run: |
+          command -v google-chrome || command -v chromium || command -v chromium-browser || { echo "Chrome/Chromium não encontrado no runner"; exit 1; }
+
+      - name: Build
+        run: npx vite build -c web/vite.config.ts
+      - name: QA visual (desktop 1440, tablet 768, mobile 390; axe critical/serious; console-zero; estados carregando/vazio/erro)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/qa-visual.mjs
+
+      - name: Artefato QA visual (screenshots reais do runner)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-visual-actual
+          path: qa-visual-actual/
+          retention-days: 14

@@ -290,7 +290,7 @@ export default function App() {
                 />
               </div>
               {loginError && (
-                <p role="alert" className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
+                <p role="alert" data-estado="erro" className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
                   {loginError}
                 </p>
               )}
@@ -400,10 +400,10 @@ export default function App() {
           <section className="lg:col-span-3" aria-label="Lista de tickets">
             <h2 className="td-section-title">
               Tickets {filter ? `— ${STATUS_LABEL[filter as TicketStatus]}` : ''}
-              {loading && <span className="ml-2 text-sm font-normal text-ink-faint">carregando…</span>}
+              {loading && <span className="ml-2 text-sm font-normal text-ink-faint" role="status">carregando…</span>}
             </h2>
             {tickets.length === 0 ? (
-              <div className="td-card-flat mt-3 p-5">
+              <div className="td-card-flat mt-3 p-5" data-estado="vazio">
                 <p className="text-sm leading-relaxed text-ink-soft">
                   Nenhum ticket por aqui ainda. Quando um titular mandar “quero meus dados”
                   no WhatsApp, o pedido aparece nesta lista com o cronômetro do SLA.

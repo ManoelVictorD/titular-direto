@@ -1,0 +1,95 @@
+{
+  "dir": "web/dist",
+  "base": "/",
+  "toolsDir": ".",
+  "entry": "index.html",
+  "baselineDir": "tests/visual-baselines",
+  "maxDiffRatio": 0.045,
+  "settleMs": 1000,
+  "esperarTexto": "Entrar no painel",
+  "mocks": [
+    {
+      "padrao": "v1/auth/login",
+      "status": 401,
+      "json": {
+        "error": "Usuário ou senha inválidos. Tente de novo."
+      }
+    },
+    {
+      "padrao": "v1/admin/status",
+      "status": 200,
+      "json": {
+        "webhook_configurado": true,
+        "provider": "simulado",
+        "sla_days": 15,
+        "tickets_por_status": {
+          "aberto": 0,
+          "aguardando_empresa": 0,
+          "respondido": 0,
+          "encerrado": 0
+        },
+        "outbox_failed": 0
+      }
+    },
+    {
+      "padrao": "v1/admin/tickets",
+      "status": 200,
+      "json": []
+    }
+  ],
+  "estados": {
+    "bloquear": [
+      "assets/[^/]+\\.js"
+    ],
+    "vazio": {
+      "mocks": [
+        {
+          "padrao": "v1/auth/login",
+          "status": 200,
+          "json": {
+            "csrf_token": "qa-token"
+          }
+        }
+      ],
+      "acoes": [
+        {
+          "preencher": [
+            "#username",
+            "admin"
+          ]
+        },
+        {
+          "preencher": [
+            "#password",
+            "senha-qa"
+          ]
+        },
+        {
+          "clicar": "text=Entrar no painel"
+        }
+      ],
+      "esperarTexto": "Nenhum ticket por aqui ainda"
+    },
+    "erro": {
+      "acoes": [
+        {
+          "preencher": [
+            "#username",
+            "admin"
+          ]
+        },
+        {
+          "preencher": [
+            "#password",
+            "errada"
+          ]
+        },
+        {
+          "clicar": "text=Entrar no painel"
+        }
+      ],
+      "esperarTexto": "Usuário ou senha inválidos"
+    }
+  },
+  "nota": "fechamento 17/12/2026: baselines 1440/768/390 conferidas visualmente (tela de login); API mockada no QA; teto diff 4,5% cross-env; axe critical/serious e console-zero reprovam"
+}

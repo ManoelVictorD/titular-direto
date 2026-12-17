@@ -1,0 +1,48 @@
+# Auditoria especializada — 2026-12-17
+
+HEAD auditado: `31ccec47709579a279c63d753e0ad870d3fb8a6e` (main).
+Método: build web capturado em desktop/tablet/mobile (login) e servidor
+real com provedor WhatsApp mock e 3 tickets sintéticos (painel, detalhe,
+resposta), screenshots olhados, axe (wcag2a/aa), suíte do repo
+antes/depois e leitura de código. Evidência bruta (screenshots, sonda,
+rubrica) arquivada fora do repo, na pasta da auditoria de 2026-12-17.
+
+## Defeitos encontrados e corrigidos nesta passada
+
+1. **Enum cru na interface** — o painel mostrava
+   `repasse: nao_configurado` para o administrador. Correção: mapa de
+   rótulos pt-BR (`não configurado`, `entregue à empresa`,
+   `falhou — responder manualmente`) na lista e no detalhe.
+2. **Frase que generalizava a lei** — "A lei dá 15 dias para a resposta"
+   estendia o prazo expresso do art. 19 da LGPD (confirmação/acesso)
+   para todos os direitos, contra a nuance já registrada em
+   `docs/lgpd-notas.md`. Correção: "O prazo de resposta aqui é de 15
+   dias" — o SLA de 15 dias para todos os tipos continua, como política
+   do sistema, sem atribuir à lei o que ela não diz.
+
+Regressão travada em `src/__tests__/auditoria-especializada.test.ts` (2
+testes). Suíte: antes 156 passed, depois **158 passed**; lint, typecheck
+e build verdes. Re-verificação no servidor real pós-correção: login
+errado mostra alerta, login certo abre o painel, responder ticket gera
+aviso de envio com protocolo, filtro Encerrado mostra estado vazio
+explicado, API sem sessão responde 401, axe 0 violações, overflowX 0,
+console só com o 401 esperado do login errado de teste. A CSP
+(`script-src 'self'`) bloqueou até a injeção do axe sem bypass —
+registrado como evidência de cabeçalho ativo.
+
+## Vereditos
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-01 Design/personalidade | PASSA | Arquétipo: canal do cidadão — login centrado com carta de direitos, painel lista+detalhe com cronômetro de SLA e selos de estado; metáfora do protocolo com prazo e prova. Semelhança estrutural máxima 0,13 (cobra-pix) contra vizinhos do lote, 0,107 contra talent-pulse-ai — abaixo do limiar 0,80, sem ser só paleta. |
+| AUD-02 Layout visual | PASSA | Screenshots olhados (login desktop/tablet/mobile, painel desktop/mobile, detalhe): sem sobreposição, fora de card, corte ou overflow (overflowX 0); rubrica registrada. |
+| AUD-03 UX/navegação/responsivo | PASSA | Percurso exercido de verdade: login errado → alerta; login certo → painel com contadores por status; abrir ticket → mensagens/auditoria; responder → aviso com protocolo; filtro → estado vazio explicado; datas pt-BR. |
+| AUD-04 Acessibilidade/performance | PASSA | Axe wcag2a/aa no painel: **0 violações** (21 passes); `lang="pt-BR"`, 1 h1, rótulos ligados aos campos, foco e alvos conferidos na sonda. Peso medido ~365 KB transferidos no painel. |
+| AUD-05 Front-end/console | PASSA | Console sem erros do app (só o 401 esperado do login errado); `innerHTML`/`dangerouslySetInnerHTML`/`eval` ausentes (grep + leitura); React escapa o texto das mensagens. |
+| AUD-06 Back-end/API/segurança | PASSA | Suíte adversarial verde nos 158 testes: authz 401 sem sessão (também ao vivo), CSRF 403, webhook HMAC + anti-replay, injeção SQL em ticket_id → 404, payload/JSON inválido → 400/413, webhook sem segredo → 503 (falha fechada), cifra em repouso AES-256-GCM. SQL só parametrizado (grep). SSRF: WEBHOOK_URL exige HTTPS (http só localhost) e recusa userinfo. |
+| AUD-07 Full stack/contratos | PASSA | Ponta-a-ponta ao vivo: servidor mock sobe, health ok, ticket semeado aparece, resposta do admin volta ao titular (mock) e entra na auditoria só com metadados; contrato painel↔API exercido sem erro. |
+| AUD-08 Arsenal/referências | PASSA | Referências consultadas nesta passada: LGPD arts. 18/19 e FAQ oficial (gov.br/ANPD) → prazo expresso de 15 dias é do art. 19 (confirmação/acesso), demais direitos seguem regulamento → frase da interface corrigida sem mudar o SLA; WCAG via axe → painel já conforme, mantido. |
+| AUD-09 Cético independente | NÃO PASSA — aguardando cético independente | Verificação por agente independente ainda não executada. |
+
+AUD-09 decide por último: enquanto o cético independente não verificar,
+este relatório não declara o projeto aprovado em definitivo.

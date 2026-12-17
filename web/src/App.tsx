@@ -42,6 +42,12 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
   encerrado: 'Encerrado',
 };
 
+const WEBHOOK_LABEL: Record<string, string> = {
+  nao_configurado: 'não configurado',
+  entregue: 'entregue à empresa',
+  falhou: 'falhou — responder manualmente',
+};
+
 const STATUS_DOT: Record<TicketStatus, string> = {
   aberto: 'bg-civic',
   aguardando_empresa: 'bg-attention-line',
@@ -429,7 +435,7 @@ export default function App() {
                       </div>
                       <div className="mt-1 font-mono text-xs text-ink-faint">
                         Criado em {fmtDate(t.created_at)} · prazo até {fmtDate(t.sla_deadline)} ·
-                        repasse: {t.webhook_status}
+                        repasse: {WEBHOOK_LABEL[t.webhook_status] ?? t.webhook_status}
                       </div>
                     </button>
                   </li>
@@ -463,7 +469,7 @@ export default function App() {
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="font-semibold text-ink">Repasse</dt>
-                    <dd>{selected.webhook_status}</dd>
+                    <dd>{WEBHOOK_LABEL[selected.webhook_status] ?? selected.webhook_status}</dd>
                   </div>
                 </dl>
 
@@ -537,7 +543,7 @@ export default function App() {
                 <p className="td-rights mt-2">
                   “Todo titular pode confirmar se há tratamento, acessar os seus dados,
                   pedir correção, anonimização, bloqueio ou eliminação — e se opor ao
-                  tratamento. A lei dá 15 dias para a resposta.”
+                  tratamento. O prazo de resposta aqui é de 15 dias.”
                 </p>
                 <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-ink-soft">
                   Selecione um ticket na lista para ver as mensagens, a auditoria e

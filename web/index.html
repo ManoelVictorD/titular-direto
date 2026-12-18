@@ -2,12 +2,28 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1d4ed8" />
     <meta name="description" content="titular-direto — canal do cidadão: painel do administrador para os pedidos do titular (LGPD), SLA de 15 dias e auditoria." />
     <title>titular-direto · Canal do cidadão — Painel do administrador</title>
-  </head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<style data-elevacao-a11y>
+:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.skip-link{position:absolute;left:-9999px;top:0;padding:.6rem 1rem;background:#111827;color:#fff;z-index:9999}
+.skip-link:focus{left:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+img,video,canvas,svg{max-width:100%}
+@media (max-width:640px){table{display:block;overflow-x:auto}}
+</style>
+<meta property="og:title" content="titular-direto">
+<meta property="og:description" content="Canal de pedido do titular (LGPD) no WhatsApp — ticket, SLA de 15 dias, repasse por webhook e trilha de auditoria. Sem base de titulares.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+</head>
   <body>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <div id="root"><div class="estado-carregando" data-estado="carregando" role="status" aria-live="polite" aria-busy="true"><span class="estado-carregando-spinner" aria-hidden="true"></span><span>Carregando o canal do titular…</span><span class="estado-carregando-barra" aria-hidden="true"></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

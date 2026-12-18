@@ -9,7 +9,7 @@
  * todas as respostas, CORS ausente por decisão (same-origin). Nenhuma rota
  * expõe o número do titular em claro (só máscara/hash).
  */
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -115,7 +115,7 @@ const webhookInSchema = z.object({
 export function createApp(deps: AppDeps): FastifyInstance {
   const { db, config, provider } = deps;
   // Limite de payload + timeouts (DoS por payload gigante / conexão lenta).
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, connectionTimeout: 30_000, requestTimeout: 30_000 });
+  const app = Fastify({ genReqId: () => randomUUID(), logger: false, bodyLimit: 256 * 1024, connectionTimeout: 30_000, requestTimeout: 30_000 });
   const loginLimiter = new LoginRateLimiter();
   // Rate limit geral da API (por IP): 200 req/min em /v1/*; o webhook de
   // retorno da empresa é mais restrito (60 req/min) por ser público e assinado.
@@ -211,6 +211,17 @@ export function createApp(deps: AppDeps): FastifyInstance {
       offset: offset !== undefined && Number.isFinite(offset) ? offset : undefined,
     };
   };
+
+
+  // Observabilidade (ESP-05/20): request-id em toda resposta + métricas
+  // RED agregadas sem dado pessoal.
+  const metricas = { requisicoes: 0, erros: 0 };
+  app.addHook('onSend', async (request, reply) => {
+    metricas.requisicoes += 1;
+    if (reply.statusCode >= 400) metricas.erros += 1;
+    reply.header('X-Request-ID', request.id);
+  });
+  app.get('/metrics', async () => ({ ...metricas }));
 
   app.get('/health', async () => ({
     ok: true,

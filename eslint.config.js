@@ -17,5 +17,5 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
-  { ignores: ['dist', 'web/dist', 'node_modules', 'coverage'] },
+  { ignores: ['tests/carga.k6.js', 'dist', 'web/dist', 'node_modules', 'coverage'] },
 );

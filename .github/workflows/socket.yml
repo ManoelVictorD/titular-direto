@@ -33,3 +33,5 @@ jobs:
         with:
           mode: firewall-free
       - run: sfw npm ci --ignore-scripts
+      - name: Rebuild nativo explicito (better-sqlite3)
+        run: npm rebuild better-sqlite3

@@ -26,6 +26,8 @@ jobs:
           node-version: '24.24.0'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Rebuild nativo explicito (better-sqlite3)
+        run: npm rebuild better-sqlite3
       - name: npm audit (bloqueia high/critical)
         run: npm audit --audit-level=high
       - run: npm run typecheck
@@ -47,6 +49,8 @@ jobs:
           node-version: '24.24.0'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Rebuild nativo explicito (better-sqlite3)
+        run: npm rebuild better-sqlite3
       - run: npm run build
       - name: Acessibilidade (axe) + responsivo + visual smoke
         run: npm run a11y-check
@@ -231,6 +235,8 @@ jobs:
           cache: npm
       - name: Instalar dependências
         run: npm ci --ignore-scripts
+      - name: Rebuild nativo explicito (better-sqlite3)
+        run: npm rebuild better-sqlite3
       - name: Confirmar Chrome pré-instalado no runner
         run: |
           command -v google-chrome || command -v chromium || command -v chromium-browser || { echo "Chrome/Chromium não encontrado no runner"; exit 1; }

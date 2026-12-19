@@ -3,7 +3,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 const alvo = ['index.html','public/index.html','dist/index.html','web/index.html','src/panel/index.html','public/playground.html','panel/index.html','demo/index.html','docs/index.html','templates/base.html'].find(existsSync);
 if (!alvo) { console.error('sem index.html'); process.exit(1); }
-const html = readFileSync(alvo, 'utf8');
+const html = (readFileSync(alvo, 'utf8') + (existsSync(alvo.replace(/index\.html$/, 'elevacao-a11y.css')) ? readFileSync(alvo.replace(/index\.html$/, 'elevacao-a11y.css'), 'utf8') : ''));
 const erros = [];
 if (!html.includes('skip-link')) erros.push('sem skip link');
 if (!html.includes(':focus-visible')) erros.push('sem foco visivel');

@@ -75,3 +75,17 @@ Tentativas de refutação e desfecho:
 | Testes antecipatórios (A109) | suíte existente preservada | metamórfico (mais dias decorridos nunca aumenta SLA restante), golden (SLA 15 dias) e combinatorial/DST (status × dias restantes) em src/__tests__/antecipatorios.test.ts |
 
 Cadeia referência→decisão→evidência: referência — arsenal LGPD/privacidade (direitos do titular, SLA ANPD) + arsenal 17/12: estado como evento auditável (pyeventsourcing/eventsourcing — trilha de auditoria já é evento), grype candidato ao container (Dockerfile presente), authelia avaliado e N/A login único do administrador sem SSO, arquétipo canal do cidadão (mocasus/unprompted), tokens (style-dictionary/terrazzo), tipografia Inter com prova (beautiful-web-type); watchlist sem licença não usada; decisão — azul cívico/canal do cidadão preservado; skeleton, vazio de tickets e erro de login com recuperação; cadeia referência→decisão→evidência completada (faltava); evidência — qa-visual 3 viewports (axe, overflow, console-zero, estados com API mockada), screenshots olhados, baselines tests/visual-baselines/.
+
+## Auditoria 2026-12-19: CodeQL por linguagem e workflows ativos
+
+Classes novas da auditoria recorrente fechadas nesta passada:
+`wf-codeql-linguagens` e `gh-workflows-ativos`. O job CodeQL do CI virou
+matriz com todas as linguagens de código presentes no repo (`javascript-typescript`),
+`queries: security-extended` e `category: "/language:${{ matrix.language }}"`
+por linguagem; workflow `CI` reativado via API (`PUT actions/workflows/<id>/enable`) antes do push; `scripts/format-check.mjs` e `scripts/lint-real.mjs` sem race de sistema de arquivos (Dirent + descritor `O_NOFOLLOW`/`fstatSync`, sem `statSync` por caminho), verdes localmente. Nenhuma action nova: pins por SHA e
+`actions.lock` inalterados.
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| AUD-06 back-end/API/segurança | PASSA | Matriz CodeQL cobre `javascript-typescript` com security-extended e category por linguagem; workflow `CI` reativado via API (`PUT actions/workflows/<id>/enable`) antes do push. |
+| AUD-09 cético | PASSA | Linguagens presentes conferidas pela árvore do repo contra a matriz declarada, sem linguagem fora da análise. |

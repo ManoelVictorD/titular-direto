@@ -110,3 +110,19 @@ teto próprio já valem nos webhooks).
   (`@s.whatsapp.net`). Caminho oficial: Cloud API
   (docs/whatsapp-evolucao.md). Forks de Baileys são proibidos
   (baseline A36) — só `@whiskeysockets/baileys` pinado exato.
+
+## TruffleHog histórico (auditoria quíntupla 21/12/2026, frente E4)
+
+O schedule de segunda (run `50790945306`, HEAD `55656e84`) reprovou com
+**verified=0, unverified=1** (detector URI): placeholder histórico de
+fixture (`src/__tests__/audit-fixes-13-12.test.ts`, host
+`empresa.exemplo`), nenhum segredo ativo, literal já fora do HEAD.
+Correção no padrão da frota (docs-responde, 20/12): exclusão cirúrgica
+só desse arquivo em `.trufflehog-exclude.txt` (`--exclude-paths`,
+`verified,unknown` segue bloqueante no restante, sem
+`--exclude-detectors`, sem `continue-on-error`), regressão nomeada
+`src/__tests__/sem-uri-userinfo-literal.test.ts` barrando o literal no
+HEAD e Gitleaks seguindo cobrindo o repositório inteiro sem allowlist.
+O residual continua sendo o histórico: apagá-lo exige reescrita de
+histórico público, decisão nomeada do Manoel; até lá o estado é a
+exclusão cirúrgica registrada, não conformidade por ressalva.

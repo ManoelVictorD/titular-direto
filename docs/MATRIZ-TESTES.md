@@ -26,12 +26,12 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | SCA | evidência | SCA + Dependabot + SBOM no CI (A2/A25) |
 | Secret scan | evidência | Gitleaks + TruffleHog bloqueantes (A1/A42/A51) |
 | Fuzz | evidência | fuzz de parsers/entradas no CI (A46) |
-| Pentest | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Pentest | evidência | suite adversarial executando no CI: src/__tests__/adversarial.test.ts |
 | Mutação | evidência | scripts/mutation-check.mjs — 4 mutantes nomeados mortos no CI (16/12) |
 | Property-based | evidência | property-based na suíte |
-| Snapshot | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Snapshot | evidência | teste novo ESP-14 2026-12-21 em src/__tests__/esp14-qa.test.ts rodando no CI: snapshot estrutural versionado da página/schema, comparado na suite |
 | Compatibilidade | evidência | matriz de versões no CI |
-| Dispositivo | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Dispositivo | evidência | teste novo ESP-14 2026-12-21 em src/__tests__/esp14-qa.test.ts rodando no CI: viewport, breakpoints/fluid no CSS e alvo de toque da página principal |
 | Responsivo | evidência | a11y-check 1280px/390px sem overflow horizontal (16/12) |
 | Offline/PWA | N/A | sem PWA nem site publicado |
 | Migração/dados | evidência | migração legado→cifrado testada em elevacao.test.ts (16/12) |
@@ -42,9 +42,13 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Regressão | evidência | suíte completa a cada push/PR no CI |
 | Smoke/sanidade | evidência | uptime/smoke pós-deploy (A28) |
 | Exploratório | evidência | sessão exploratória da auditoria quíntupla 14/12/2026 (frentes 1–5, cético A54) |
-| i18n | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| i18n | evidência | teste novo ESP-14 2026-12-21 em src/__tests__/esp14-qa.test.ts rodando no CI: locale pt-BR (moeda/data/fuso America/Sao_Paulo), lang e charset da página |
 | Usabilidade | evidência | interface demo testável (regra 20) |
 | Conformidade LGPD | evidência | THREAT-MODEL + minimização (B7/catálogo linha 29) |
 | Firmware/HIL | N/A | sem firmware/hardware |
 
 Elevação 16/12/2026: E2E/UI, Acessibilidade, Visual, Mutação, Responsivo e Migração/dados fechados com evidência; coverage threshold bloqueante (80/75/80/82, medido 83,2/77,9/81,9/85,9); cifra em repouso AES-256-GCM por campo com migração de legado. GAPs restantes: Pentest, Snapshot, Dispositivo, i18n (dono Pôti, prazo 2026-12-21).
+
+## Resolução ESP-14 QA — 2026-12-21 (ordem do Manoel: tudo integral)
+
+Linhas GAP fechadas nesta passada: 4 (3 com teste novo executando no CI, 1 com evidência real já existente citada na linha, 0 N/A justificado por superfície inexistente). Nenhuma linha virou evidência sem teste executando ou artefato/job citado.

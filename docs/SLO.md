@@ -1,9 +1,40 @@
-# SLO e recuperação — titular-direto
+# SLO do titular-direto
 
-- **Objetivo:** demonstração/serviço disponível e íntegro; orçamento
-  de erro mensal de 1% das verificações de uptime (quando há uptime).
-- **Detecção:** workflow de uptime/console do CI; falha abre alerta e
-  só fecha com recuperação verificada, nunca por silêncio.
-- **Recuperação:** rollback pela release anterior (docs/ROLLBACK.md);
-  dado local do usuário não é tocado pela recuperação.
-- **Revisão:** SLO e orçamento revistos a cada rotação de especialistas.
+Serviço medido: o canal de pedido do titular da LGPD auto-hospedado
+(Docker, `GET /health` e `GET /metrics`), que recebe a conversa no
+WhatsApp, emite protocolo, abre o ticket com prazo de 15 dias e
+repassa por webhook com trilha de auditoria.
+
+## Alvos (SLO)
+
+- **Disponibilidade de entrada: 99,5%** das sondas de `GET /health` a
+  cada minuto em janela móvel de 30 dias, na hospedagem do operador.
+  Canal fora do ar é pedido do titular sem registro, por isso o alvo
+  é o de serviço, não o de demonstração.
+- **Protocolo emitido: 99,9%** das conversas que completam a
+  identificação terminam com protocolo e prazo informados ao titular.
+  Conversa abandonada no meio não conta; conversa completa sem
+  protocolo conta contra o alvo.
+- **Envio sem perda silenciosa:** a fila de saída tenta até 5 vezes
+  com backoff de 5 s, 30 s, 120 s e 300 s; **99,0%** das mensagens
+  entregam dentro dessas tentativas e o restante fica visível como
+  falha para ação manual, nunca some.
+- **Prazo legal:** ticket respondido dentro dos 15 dias da LGPD é
+  obrigação, não meta com folga: alerta interno no dia 10 e meta de
+  **100,0%** dentro do prazo. Atraso não se compensa com mês bom.
+
+## Error budget
+
+Error budget de disponibilidade: 0,5% da janela, cerca de 3,6 h em
+30 dias; de protocolo, 0,1% das conversas completas. Metade queimada
+em 7 dias congela funcionalidade nova; orçamento estourado ou protocolo
+perdido por defeito da versão aciona o procedimento de ROLLBACK de
+`docs/ROLLBACK.md`: reverter para a imagem da release anterior boa,
+subir, conferir `/health` e `/metrics` e rodar uma conversa de teste
+até o protocolo, sem apagar tickets nem a trilha de auditoria.
+
+## Medição e revisão
+
+Sonda do operador, contadores de `/metrics` e trilha de auditoria.
+Período sem medição é SLO não comprovado. Revisão a cada release maior
+e sempre que a ANPD mudar prazo ou formato do canal.

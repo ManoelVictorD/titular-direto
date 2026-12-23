@@ -47,8 +47,17 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Conformidade LGPD | evidência | THREAT-MODEL + minimização (B7/catálogo linha 29) |
 | Firmware/HIL | N/A | sem firmware/hardware |
 
-Elevação 16/12/2026: E2E/UI, Acessibilidade, Visual, Mutação, Responsivo e Migração/dados fechados com evidência; coverage threshold bloqueante (80/75/80/82, medido 83,2/77,9/81,9/85,9); cifra em repouso AES-256-GCM por campo com migração de legado. GAPs restantes: Pentest, Snapshot, Dispositivo, i18n (dono Pôti, prazo 2026-12-21).
+Elevação 16/12/2026: E2E/UI, Acessibilidade, Visual, Mutação, Responsivo e Migração/dados fechados com evidência; coverage threshold bloqueante (80/75/80/82, medido 83,2/77,9/81,9/85,9); cifra em repouso AES-256-GCM por campo com migração de legado. Naquela data restavam Pentest, Snapshot, Dispositivo e i18n, fechadas em 21/12/2026 com teste executando no CI e reconfirmadas em 23/12/2026.
 
 ## Resolução ESP-14 QA — 2026-12-21 (ordem do Manoel: tudo integral)
 
 Linhas GAP fechadas nesta passada: 4 (3 com teste novo executando no CI, 1 com evidência real já existente citada na linha, 0 N/A justificado por superfície inexistente). Nenhuma linha virou evidência sem teste executando ou artefato/job citado.
+
+GAPs abertos nesta data: nenhum (resolução ESP-14 2026-12-23, ordem do Manoel: nenhuma pendência).
+
+## Resolução ESP-14 2026-12-23 (frente F, resolução integral)
+
+Linhas GAP fechadas nesta passada: 4, todas com teste novo executando
+na suíte que o CI já roda, em `src/__tests__/resolucao-23-12.test.ts`: Pentest, Snapshot, Dispositivo e i18n reconfirmados, mais ESP-16 forced-colors e ESP-20 runbook. Nenhuma linha virou
+evidência sem teste executando ou artefato citado. Registro histórico
+anterior a esta data fica superado por esta seção.

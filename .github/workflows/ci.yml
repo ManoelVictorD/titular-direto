@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript]
+        language: [javascript-typescript, python]
     runs-on: ubuntu-latest
     timeout-minutes: 30 # CG-010: todo job tem timeout
     permissions:

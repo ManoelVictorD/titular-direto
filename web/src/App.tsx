@@ -45,7 +45,7 @@ const STATUS_LABEL: Record<TicketStatus, string> = {
 const WEBHOOK_LABEL: Record<string, string> = {
   nao_configurado: 'não configurado',
   entregue: 'entregue à empresa',
-  falhou: 'falhou — responder manualmente',
+  falhou: 'falhou, responder manualmente',
 };
 
 const STATUS_DOT: Record<TicketStatus, string> = {
@@ -140,7 +140,7 @@ export default function App() {
       if (res.status === 401) {
         setCsrf(null);
         sessionStorage.removeItem('td_csrf');
-        throw new Error('Sessão expirada — entre novamente.');
+        throw new Error('Sessão expirada, entre novamente.');
       }
       return res;
     },
@@ -258,11 +258,11 @@ export default function App() {
                 </div>
               </div>
               <p className="td-rights mt-4 border-l-2 border-civic-soft pl-3">
-                “O titular tem o direito de saber, corrigir e apagar os seus dados — com
+                “O titular tem o direito de saber, corrigir e apagar os seus dados, com
                 prazo e com prova.”
               </p>
               <p className="mt-3 text-sm text-ink-soft">
-                Painel do administrador — pedidos do titular, SLA de 15 dias e auditoria.
+                Painel do administrador, pedidos do titular, SLA de 15 dias e auditoria.
               </p>
               <div className="mt-6">
                 <label className="td-label" htmlFor="username">
@@ -325,7 +325,7 @@ export default function App() {
               </h1>
               <p className="mt-0.5 text-sm text-ink-soft">
                 Pedidos do titular · SLA de {statusInfo?.sla_days ?? 15} dias · provedor:{' '}
-                {statusInfo?.provider ?? '—'}
+                {statusInfo?.provider ?? '-'}
               </p>
             </div>
           </div>
@@ -399,7 +399,7 @@ export default function App() {
         <main className="mt-6 grid items-start gap-6 lg:grid-cols-5">
           <section className="lg:col-span-3" aria-label="Lista de tickets">
             <h2 className="td-section-title">
-              Tickets {filter ? `— ${STATUS_LABEL[filter as TicketStatus]}` : ''}
+              Tickets {filter ? `: ${STATUS_LABEL[filter as TicketStatus]}` : ''}
               {loading && <span className="ml-2 text-sm font-normal text-ink-faint" role="status">carregando…</span>}
             </h2>
             {tickets.length === 0 ? (
@@ -489,7 +489,7 @@ export default function App() {
                         {fmtDateTime(m.created_at)}
                       </div>
                       <div className="mt-0.5 whitespace-pre-wrap">
-                        {m.texto ?? '(texto apagado — dado de confirmação ou retenção de 30 dias)'}
+                        {m.texto ?? '(texto apagado, dado de confirmação ou retenção de 30 dias)'}
                       </div>
                     </li>
                   ))}
@@ -502,7 +502,7 @@ export default function App() {
                 <ul className="mt-2 space-y-1.5 border-t border-line pt-2 text-xs text-ink-soft">
                   {selected.auditoria.map((a) => (
                     <li key={a.id} className="leading-relaxed">
-                      <span className="font-mono">{fmtDateTime(a.created_at)}</span> —{' '}
+                      <span className="font-mono">{fmtDateTime(a.created_at)}</span>, {' '}
                       <span className="font-semibold text-ink">{a.evento}</span>{' '}
                       <span className="font-mono">{a.meta}</span>
                     </li>
@@ -519,7 +519,7 @@ export default function App() {
                       rows={4}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
-                      placeholder="Escreva a resposta — ela chega no WhatsApp do titular com o protocolo."
+                      placeholder="Escreva a resposta, ela chega no WhatsApp do titular com o protocolo."
                       className="td-textarea"
                     />
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -542,7 +542,7 @@ export default function App() {
                 <p className="td-eyebrow">Os seus direitos</p>
                 <p className="td-rights mt-2">
                   “Todo titular pode confirmar se há tratamento, acessar os seus dados,
-                  pedir correção, anonimização, bloqueio ou eliminação — e se opor ao
+                  pedir correção, anonimização, bloqueio ou eliminação, e se opor ao
                   tratamento. O prazo de resposta aqui é de 15 dias.”
                 </p>
                 <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-ink-soft">
@@ -556,7 +556,7 @@ export default function App() {
 
         <footer className="mt-10 border-t border-line pt-5">
           <p className="td-rights">
-            “Os seus direitos valem para todos — e o prazo também: 15 dias, contados
+            “Os seus direitos valem para todos, e o prazo também: 15 dias, contados
             da confirmação do pedido.”
           </p>
           <p className="mt-3 text-xs leading-relaxed text-ink-faint">

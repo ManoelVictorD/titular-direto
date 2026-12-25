@@ -369,12 +369,12 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const ticket = getTicket(db, id);
     if (!ticket) return reply.code(404).send({ error: 'Ticket não encontrado.' });
     if (ticket.status === 'encerrado') {
-      return reply.code(409).send({ error: 'Ticket encerrado — não é possível responder.' });
+      return reply.code(409).send({ error: 'Ticket encerrado, não é possível responder.' });
     }
     if (!ticket.contato_jid) {
       return reply
         .code(409)
-        .send({ error: 'Contato removido pela retenção — não é possível responder.' });
+        .send({ error: 'Contato removido pela retenção, não é possível responder.' });
     }
     const parsed = respondSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -469,12 +469,12 @@ export function createApp(deps: AppDeps): FastifyInstance {
     if (already) return { ok: true, duplicate: true };
     if (ticket.status === 'encerrado') {
       // Ticket encerrado não ressuscita por webhook.
-      return reply.code(409).send({ error: 'Ticket encerrado — resposta recusada.' });
+      return reply.code(409).send({ error: 'Ticket encerrado, resposta recusada.' });
     }
     if (!ticket.contato_jid) {
       return reply
         .code(409)
-        .send({ error: 'Contato removido pela retenção — resposta recusada.' });
+        .send({ error: 'Contato removido pela retenção, resposta recusada.' });
     }
     const claim = db
       .prepare(
@@ -509,7 +509,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   } catch {
     app.get('/', async () => ({
       service: 'titular-direto',
-      painel: 'indisponível — rode `npm run build` para gerar o painel web.',
+      painel: 'indisponível, rode `npm run build` para gerar o painel web.',
     }));
   }
 

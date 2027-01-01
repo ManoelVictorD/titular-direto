@@ -77,3 +77,36 @@ Matriz disciplina × repo zerada: A/V = aplicado nesta elevação e/ou verificad
 ### Testes (matriz de camadas)
 
 Camadas aplicáveis executadas no CI do repo (unidade/integração/contrato/e2e/visual/axe/teclado/performance/carga/fuzz/mutação/property-based/segurança SAST/SCA/DAST/secret/frescor conforme superfície); camada sem superfície = N/A justificado na matriz acima. Frente adversarial por IA automatizada no CI onde há superfície de IA/MCP/RAG; sem IA = N/A por superfície inexistente. Nenhum teste pulado; ambiente ausente falha alto.
+
+## Passada ESP-08 a ESP-14 de 2027-01-01 (A204)
+
+HEAD base: 07358136ab83a8fcc175a252250001d9ed12bcbb. Conta, dado
+pessoal e servico conferidos no codigo antes do veredito.
+
+- ESP-08 Desktop: N/A. Sem Electron nem janela desktop; servico
+  web com painel de administracao no navegador.
+- ESP-09 IoT/embarcado: N/A. Nenhum firmware ou processo em
+  aparelho; o canal e software de servidor.
+- ESP-10 Cloud/DevOps/SRE: PASSA. DiRT em docs/SLO.md com cenario
+  de provedor de mensagens e webhook fora do ar.
+- ESP-11 Seguranca ofensiva: PASSA com correcao. O bloqueio
+  contava so por IP, entao tentativa distribuida contra a conta
+  do painel passava trocando de origem. Agora src/server.ts conta
+  por IP e por conta normalizada, a senha correta e recusada
+  durante o bloqueio e volta apos o prazo, sem CAPTCHA
+  substituindo o bloqueio. Prova em
+  src/__tests__/a204-bloqueio-conta.test.ts com conta descartavel
+  e origens diferentes.
+- ESP-12 AppSec: PASSA. Revisao de desenho registrada aqui: a
+  decisao de nao guardar base de titulares e de repassar por
+  webhook assinado foi conferida contra os requisitos de validar
+  identidade na empresa, de nao vazar pedido entre empresas e de
+  manter trilha sem texto alem do prazo; o desenho atende e a
+  correcao do ESP-11 fecha o achado desta revisao.
+- ESP-13 Privacidade/LGPD: PASSA. Mapa do art. 42 em
+  docs/lgpd-notas.md com controladora, operador solidario na
+  hipotese legal, regresso, prova, canal com SLA e acao coletiva
+  no risco.
+- ESP-14 QA: PASSA. Ramificacoes do LoginRateLimiter no mesmo
+  arquivo de teste do ESP-11, com limiar, expiracao, reincidencia
+  e sucesso.

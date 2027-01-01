@@ -165,7 +165,8 @@ export function deleteSession(db: Database.Database, token: string): void {
 
 /**
  * Rate limit de login em memória, com bloqueio PROGRESSIVO:
- * 5 tentativas falhas por IP em 15 min -> bloqueio de 15 min;
+ * 5 tentativas falhas por IP e por conta em 15 min -> bloqueio
+ * de 15 min nas duas chaves (A204 ESP-11, WSTG-ATHN-03);
  * se houver outro bloqueio na última hora, o bloqueio seguinte é de 60 min.
  * O sucesso limpa o contador. CAPTCHA não foi adotado (sem provedor externo
  * e sem segredo de terceiros neste projeto auto-hospedado — ver THREAT-MODEL).

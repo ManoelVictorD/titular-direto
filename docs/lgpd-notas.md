@@ -83,3 +83,22 @@ impede nem substitui esses canais.
 - Para apagar um ticket por completo (ex.: a pedido do titular), apague a
   linha em `tickets` e as linhas correspondentes em `mensagens` e
   `auditoria` — documentar a operação no registro da empresa.
+
+## Dever de reparar dano (LGPD art. 42, 2027-01-01)
+
+Mapa de responsabilidade por operacao: a empresa que instala e
+controladora dos pedidos dos titulares dela e responde pelo dano
+patrimonial, moral, individual ou coletivo causado em violacao a
+legislacao; quem hospeda e opera esta ferramenta por conta dela e
+operador e responde solidariamente se descumprir a legislacao ou
+instrucao licita da controladora, equiparando-se a controladora
+nessa hipotese. Controladoras diretamente envolvidas no mesmo
+tratamento respondem solidariamente, e quem reparar tem direito de
+regresso contra os demais na medida da participacao. A trilha de
+auditoria e os tickets sao a prova do tratamento, preservados
+sabendo que o onus pode ser invertido a favor do titular. Canal de
+atendimento a dano: o mesmo canal do pedido, com registro datado
+da reclamacao, da apuracao e da reparacao dentro do SLA declarado,
+sem apagar a trilha. Acao coletiva entra no dimensionamento
+porque uma falha do canal atinge todos os titulares da empresa de
+uma vez.

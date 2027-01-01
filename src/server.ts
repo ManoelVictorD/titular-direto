@@ -236,25 +236,38 @@ export function createApp(deps: AppDeps): FastifyInstance {
       return reply.code(403).send({ error: 'Requisição cross-site recusada (CSRF).' });
     }
     const ip = req.ip ?? 'desconhecido';
-    if (loginLimiter.isBlocked(ip)) {
-      return reply
-        .header('Retry-After', String(loginLimiter.retryAfterSeconds(ip)))
-        .code(429)
-        .send({
-          error: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
-        });
-    }
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Usuário e senha são obrigatórios.' });
     }
     const { username, password } = parsed.data;
+    // A204 ESP-11 (WSTG-ATHN-03): o bloqueio conta por conta e por
+    // IP. So por IP, tentativa distribuida e pulverizacao de senha
+    // passavam trocando de origem; a chave da conta usa o nome
+    // tentado normalizado, exista a conta ou nao, para nao virar
+    // oraculo de existencia. Senha correta tambem e recusada
+    // durante o bloqueio e volta a valer apos o prazo.
+    const conta = `conta:${username.trim().toLowerCase()}`;
+    if (loginLimiter.isBlocked(ip) || loginLimiter.isBlocked(conta)) {
+      const espera = Math.max(
+        loginLimiter.retryAfterSeconds(ip),
+        loginLimiter.retryAfterSeconds(conta),
+      );
+      return reply
+        .header('Retry-After', String(espera))
+        .code(429)
+        .send({
+          error: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
+        });
+    }
     const ok = await verifyAdminPassword(db, username, password);
     if (!ok) {
       loginLimiter.recordFailure(ip);
+      loginLimiter.recordFailure(conta);
       return reply.code(401).send({ error: 'Usuário ou senha inválidos.' });
     }
     loginLimiter.recordSuccess(ip);
+    loginLimiter.recordSuccess(conta);
     const admin = db
       .prepare('SELECT id FROM admins WHERE username = ?')
       .get(username) as { id: number };

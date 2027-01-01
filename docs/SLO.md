@@ -38,3 +38,18 @@ até o protocolo, sem apagar tickets nem a trilha de auditoria.
 Sonda do operador, contadores de `/metrics` e trilha de auditoria.
 Período sem medição é SLO não comprovado. Revisão a cada release maior
 e sempre que a ANPD mudar prazo ou formato do canal.
+
+## Ensaio de recuperacao de desastre (DiRT, 2027-01-01)
+
+Servico em producao: o canal de pedido do titular com ticket, SLA
+de 15 dias e repasse por webhook. Ensaio periodico planejado, a
+cada rotacao de especialistas: simular a queda do provedor de
+mensagens e do webhook da empresa em ambiente de teste com dados
+descartaveis, medindo a fila de saida, a retomada sem duplicar
+ticket e o relogio do SLA durante a falha. Regras de engajamento
+escritas antes: emergencia real prevalece, nenhum titular real no
+ensaio, parada imediata se mensagem de verdade for atingida.
+Comando e comunicacao exercitados junto, registro com hora e
+HEAD. Esperado contra observado: nenhum pedido se perde, nenhum
+prazo anda escondido e a trilha conta a falha. Achado vira
+correcao com dono e prazo, provada em novo ensaio.
